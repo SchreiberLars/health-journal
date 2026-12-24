@@ -1340,7 +1340,7 @@ window.sbUser = null;
 <!-- ── EXPORT/IMPORT BAR ── -->
 <div class="export-bar" id="export-bar" style="display:none">
   <button class="export-btn" onclick="importData()">📥 Import</button>
-  <button class="export-btn primary" onclick="exportData()">📤 Export JSON</button>
+  <button class="export-btn primary" onclick="exportData()">📤 Alles exportieren</button>
 </div>
 
 <!-- ── TIMELINE TAB ── -->
@@ -3123,19 +3123,51 @@ function toggleExport(){
 // ═══════════════════════════════════════════
 // EXPORT / IMPORT
 // ═══════════════════════════════════════════
-function exportData(){
-  const date=isoDate(activeDate);
-  const data={datum:date,exportiert:new Date().toISOString()};
-  showToast('Export wird vorbereitet...');
-  setTimeout(function(){
-    const json=JSON.stringify(data,null,2);
-    const blob=new Blob([json],{type:'application/json'});
-    const url=URL.createObjectURL(blob);
-    const a=document.createElement('a');
-    a.href=url; a.download='lars-health-'+date+'.json'; a.click();
-    URL.revokeObjectURL(url);
-    showToast('Export heruntergeladen ✓');
-  },100);
+// Vollexport: alle Tabellen des eingeloggten Users (RLS filtert auf eigene Zeilen)
+const EXPORT_TABLES = [
+  'akt_arten', 'akt_eintraege', 'analysen', 'bef_anker_kommentare', 'bef_episoden', 'bef_episoden_metriken',
+  'bef_krank', 'bef_metric_values', 'bef_metriken', 'dosis_einheiten', 'entz_anker_kommentare', 'entz_anker_werte',
+  'entz_episoden', 'entz_episoden_regionen', 'entz_regionen', 'entz_spontan_eintraege', 'entz_spontan_regionen', 'ern_gericht_zutaten',
+  'ern_lebensmittel', 'ern_lieferant_lebensmittel', 'ern_lieferanten', 'ern_mahlzeit_items', 'ern_mahlzeiten', 'fam_eintraege',
+  'fam_kontakte', 'garmin_sync_log', 'garmin_taeglich', 'get_eintraege', 'get_sorte_tag', 'get_sorten',
+  'get_tags', 'haut_anwendung_regionen', 'haut_anwendungen', 'haut_produkte', 'haut_regionen', 'haut_routine_kommentare',
+  'haut_routine_produkte', 'haut_routinen', 'hypothesen', 'hypothesen_updates', 'infekt_eintraege', 'infekt_episoden',
+  'med_einnahmen', 'medikament_sub_optionen', 'medikamente', 'messw_eintraege', 'notizen', 'regen_arten',
+  'regen_eintraege', 'schmerz_anker_kommentare', 'schmerz_anker_werte', 'schmerz_episoden', 'schmerz_episoden_regionen', 'schmerz_regionen',
+  'skalen', 'stress_akut_eintraege', 'stress_akut_typen', 'stress_anker_kommentare', 'stress_metric_values', 'stress_metriken',
+  'stuhl_eintraege', 'supp_einnahmen', 'supp_stack_kommentare', 'supplements', 'tageskommentar', 'tageskommentare',
+  'verdauung_akut_eintraege', 'verdauung_akut_typen'
+];
+async function exportData(){
+  if(!window.sb || !window.sbUser){ showToast('Bitte erst einloggen'); return; }
+  const data = { exportiert: new Date().toISOString(), user: window.sbUser.email, tabellen: {}, fehler: {} };
+  let rows = 0;
+  for(let i=0; i<EXPORT_TABLES.length; i++){
+    const t = EXPORT_TABLES[i];
+    showToast(`Export ${i+1}/${EXPORT_TABLES.length}: ${t}`, 4000);
+    const all = [];
+    try {
+      for(let from=0; ; from+=1000){
+        const { data: page, error } = await window.sb.from(t).select('*').range(from, from+999);
+        if(error) throw error;
+        all.push(...(page||[]));
+        if(!page || page.length < 1000) break;
+      }
+      data.tabellen[t] = all;
+      rows += all.length;
+    } catch(err) {
+      data.fehler[t] = err.message || String(err);
+    }
+  }
+  if(!Object.keys(data.fehler).length) delete data.fehler;
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = 'health-journal-export-' + today() + '.json';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+  const nf = data.fehler ? Object.keys(data.fehler).length : 0;
+  showToast(`Export fertig: ${rows} Zeilen` + (nf ? `, ${nf} Tabellen mit Fehler` : '') + ' ✓', 4000);
 }
 function importData(){openModal('m-import');document.getElementById('import-text').value='';}
 function confirmImport(){
