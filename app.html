@@ -3399,11 +3399,12 @@ function injectModules() {
   <div class="modal-sheet">
     <div class="mt" id="supp-m-andere-title">Anderes Supplement</div>
     <div style="font-size:10px;color:var(--muted);margin-bottom:12px">
-      Antippen = heute in diesem Block genommen. Dein Plan bleibt unverändert.
+      Mehrere antippen, dann übernehmen. Gilt nur für heute, dein Plan bleibt unverändert.
     </div>
     <div class="chip-row" id="supp-m-andere-list"></div>
     <div class="mbr">
-      <button class="bs" onclick="closeModal('supp-m-andere')">Schließen</button>
+      <button class="bs" onclick="closeModal('supp-m-andere')">Abbrechen</button>
+      <button class="bp" id="supp-m-andere-ok" onclick="window.supp_confirmAndere()">Übernehmen</button>
     </div>
   </div>
 </div>
@@ -5914,7 +5915,8 @@ function renderStack(stk){
       ${taken?'<span class="ck">✓</span>':''} ${s.name} <span class="chip-dose">${ds}</span>${intervallInfo}${taken?'<span class="chip-hint">⋯</span>':''}${changed?'<span style="color:var(--accent);font-size:9px"> ✎</span>':''}
     </button>`;
   }).join('');
-  const addBtn=delMode?'':`<button class="chip chip-add" onclick="window.supp_openAndere('${stk.id}')" title="Anderes Supplement heute hier nehmen">+ Anderes</button><button class="chip chip-add" onclick="window.supp_openNew('${stk.id}')" title="Neues Supplement anlegen">+ Neu</button>`;
+  // Feste Knoepfe oben im Block (verrutschen nicht mit den Chips)
+  const addBtn=delMode?'':`<button class="btn-alle" onclick="window.supp_openAndere('${stk.id}')" title="Andere Supplements heute hier nehmen">+ Anderes</button><button class="btn-alle" onclick="window.supp_openNew('${stk.id}')" title="Neues Supplement anlegen">+ Neu</button>`;
   const hasComment=!!(comments[stk.id]&&comments[stk.id].trim());
   const commentIsOpen=!!commentOpen[stk.id];
   return `<div class="stack-card">
@@ -5929,8 +5931,11 @@ function renderStack(stk){
       </span>
     </div>
     ${isOpen?`<div class="stack-body">
-      ${total>0?`<button class="btn-alle${allTaken?' all-taken':''}" onclick="window.supp_toggleAll('${stk.id}')">${allTaken?'✓ Alle genommen':'◎ Alle markieren'}</button>`:''}
-      <div class="chip-row">${chips}${addBtn}</div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+        ${total>0?`<button class="btn-alle${allTaken?' all-taken':''}" onclick="window.supp_toggleAll('${stk.id}')">${allTaken?'✓ Alle genommen':'◎ Alle markieren'}</button>`:''}
+        ${addBtn}
+      </div>
+      <div class="chip-row">${chips}</div>
       ${commentIsOpen?`
       <div class="comment-area">
         <textarea class="comment-textarea" id="comment-${stk.id}"
@@ -6299,8 +6304,10 @@ async function cancelDose(){
 
 // ── ANDERES SUPPLEMENT (einmalig in diesem Block) ──
 let andereStk = null;
+let andereSel = new Set();
 function openAndere(stk){
   andereStk = stk;
+  andereSel = new Set();
   const label = STACKS.find(x=>x.id===stk)?.label || stk;
   document.getElementById('supp-m-andere-title').textContent = `Anderes Supplement: ${label}`;
   const cands = suppList.filter(s=>!s.stacks.includes(stk) && !isTaken(s.id,stk));
@@ -6308,17 +6315,31 @@ function openAndere(stk){
     ? cands.map(s=>{
         const ds = s.dose ? `${s.dose}${s.unit}` : s.unit;
         const plan = s.stacks.map(x=>(STACKS.find(y=>y.id===x)?.label||x).split(' ')[0]).join('');
-        return `<button class="chip" onclick="window.supp_takeAndere('${s.id}')">${escHtml(s.name)} <span class="chip-dose">${ds}</span>${plan?`<span style="font-size:9px;margin-left:4px">${plan}</span>`:''}</button>`;
+        return `<button class="chip" data-andere="${s.id}" onclick="window.supp_toggleAndere('${s.id}',this)">${escHtml(s.name)} <span class="chip-dose">${ds}</span>${plan?`<span style="font-size:9px;margin-left:4px">${plan}</span>`:''}</button>`;
       }).join('')
     : '<div style="font-size:11px;color:var(--muted)">Alle Supplements sind hier schon geplant oder genommen.</div>';
+  updateAndereOk();
   openModal('supp-m-andere');
 }
-async function takeAndere(sid){
-  if(!andereStk) return;
-  const stk = andereStk;
+function toggleAndere(sid,btn){
+  if(andereSel.has(sid)) andereSel.delete(sid); else andereSel.add(sid);
+  btn.classList.toggle('taken', andereSel.has(sid));
+  updateAndereOk();
+}
+function updateAndereOk(){
+  const b=document.getElementById('supp-m-andere-ok');
+  if(!b) return;
+  b.textContent = andereSel.size ? `Übernehmen (${andereSel.size})` : 'Übernehmen';
+  b.disabled = !andereSel.size;
+  b.style.opacity = andereSel.size ? '1' : '.5';
+}
+async function confirmAndere(){
+  if(!andereStk || !andereSel.size) return;
+  const stk = andereStk, ids = [...andereSel];
   closeModal('supp-m-andere');
   openStacks[stk] = true;
-  await tapChip(sid, stk);
+  for(const sid of ids) await tapChip(sid, stk);
+  if(ids.length > 1) showToast(`${ids.length} Supplements ✓`);
 }
 
 // ── NEW SUPP MODAL ────────────────────────
@@ -6476,7 +6497,8 @@ window.supp_lpAction=function(btn){setTimeout(function(){if(window._lpFired!==un
   window.supp_pickStack = pickStack;
   window.supp_pickScope = pickScope;
   window.supp_openAndere = openAndere;
-  window.supp_takeAndere = takeAndere;
+  window.supp_toggleAndere = toggleAndere;
+  window.supp_confirmAndere = confirmAndere;
   window.supp_pickEdit = pickEdit;
   window.supp_pickNew = pickNew;
   window.supp_saveComment = saveComment;
