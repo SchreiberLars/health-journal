@@ -630,6 +630,18 @@ body.sort-mode .sort-controls{display:inline-flex}
 .hyp-header{display:flex;align-items:flex-start;gap:8px;margin-bottom:8px}
 .hyp-log-entry:last-child{margin-bottom:0}
 .hyp-log-text{color:var(--text);line-height:1.5}
+.phase-card{margin:0 16px 12px;padding:12px 14px;background:var(--surface2);border:1px solid var(--border);border-left:4px solid;border-radius:10px;font-size:12px;color:var(--text)}
+.phase-bar{height:4px;background:var(--border);border-radius:2px;margin-top:8px;overflow:hidden}
+.phase-bar div{height:100%;border-radius:2px}
+.btn-sm.phase-ok{padding:6px 10px;font-size:10px;flex-shrink:0}
+.phase-row{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:9px 10px;margin-bottom:6px;font-size:11px;color:var(--muted)}
+.phase-row.laeuft{border-color:var(--accent2)}
+.phase-table{width:100%;border-collapse:collapse;font-size:11px;color:var(--text)}
+.phase-table th,.phase-table td{padding:5px 6px;border-bottom:1px solid var(--border);text-align:right;vertical-align:top;white-space:nowrap}
+.phase-table th:first-child,.phase-table td:first-child{text-align:left;white-space:normal;position:sticky;left:0;background:var(--surface2)}
+.phase-table th small{white-space:normal}
+.phase-table small{display:block;font-size:9px;font-weight:400;color:var(--muted)}
+.phase-table td.phase-gruppe{text-align:left;font-size:9px;text-transform:uppercase;letter-spacing:.1em;color:var(--muted);padding-top:10px}
 .ic-name{display:flex;align-items:center;gap:4px}
 .int-row{display:flex;gap:6px;margin-top:8px}
 .interval-unit{font-size:11px;color:var(--muted)}
@@ -1014,6 +1026,9 @@ window.sbUser = null;
   <div id="tageskommentar-display">+ Tageskommentar</div>
 </div>
 
+<!-- TESTPHASE (nur sichtbar, wenn am gewaehlten Tag eine Phase laeuft) -->
+<div id="phase-card"></div>
+
 <!-- 1. MEDIKAMENTE -->
 <div class="section" id="sec-med" style="border-left-color:var(--c-med)">
   <div class="section-header" onclick="toggleSection('med')">
@@ -1330,7 +1345,7 @@ window.sbUser = null;
   <div class="section-body">
     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px">
       <span class="section-label">💡 Hypothesen</span>
-      <button class="btn-ghost" onclick="openNewHyp()">+ Neue Hypothese</button>
+      <button class="btn-ghost" onclick="window.hyp_openNewHyp()">+ Neue Hypothese</button>
     </div>
     <div id="hyp-list"></div>
   </div>
@@ -3165,7 +3180,7 @@ const EXPORT_TABLES = [
   'ern_lebensmittel', 'ern_lieferant_lebensmittel', 'ern_lieferanten', 'ern_mahlzeit_items', 'ern_mahlzeiten', 'fam_eintraege',
   'fam_kontakte', 'garmin_sync_log', 'garmin_taeglich', 'get_eintraege', 'get_sorte_tag', 'get_sorten',
   'get_tags', 'haut_anwendung_regionen', 'haut_anwendungen', 'haut_produkte', 'haut_regionen', 'haut_routine_kommentare',
-  'haut_routine_produkte', 'haut_routinen', 'hypothesen', 'hypothesen_updates', 'infekt_eintraege', 'infekt_episoden',
+  'haut_routine_produkte', 'haut_routinen', 'hypothesen', 'hypothesen_phasen', 'hypothesen_updates', 'infekt_eintraege', 'infekt_episoden',
   'med_einnahmen', 'medikament_sub_optionen', 'medikamente', 'messw_eintraege', 'notizen', 'regen_arten',
   'regen_eintraege', 'schmerz_anker_kommentare', 'schmerz_anker_werte', 'schmerz_episoden', 'schmerz_episoden_regionen', 'schmerz_regionen',
   'skalen', 'stress_akut_eintraege', 'stress_akut_typen', 'stress_anker_kommentare', 'stress_metric_values', 'stress_metriken',
@@ -4796,11 +4811,6 @@ function injectModules() {
     </div>
 </div>`;
   document.getElementById('hyp-list').innerHTML = `<div class="form-section">
-  <div class="section-row">
-    <div class="section-title">Hypothesen</div>
-    <button class="btn-ghost" onclick="window.hyp_openNewHyp()">+ Neue Hypothese</button>
-  </div>
-
   <div id="hyp-list-cards"></div>
 </div>
 
@@ -4830,6 +4840,31 @@ function injectModules() {
   </div>
 </div>
 
+
+<div class="modal-overlay" id="phase-m-edit">
+  <div class="modal-sheet">
+    <div class="mt" id="phase-m-title">Phase</div>
+    <label class="ml">Name</label>
+    <input class="mi" id="phase-m-titel" placeholder="z.B. Ohne Milch">
+    <label class="ml">Regel</label>
+    <textarea class="mta" id="phase-m-regel" style="height:80px" placeholder="Was ist erlaubt, was nicht?"></textarea>
+    <label class="ml">Warnen bei</label>
+    <div id="phase-m-verboten" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px"></div>
+    <label class="ml">Trotzdem erlaubt</label>
+    <div id="phase-m-ausnahmen" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px"></div>
+    <label class="ml">Geplante Tage</label>
+    <input class="mi" id="phase-m-tage" type="number" inputmode="numeric" min="1">
+    <label class="ml">Start (leer = noch nicht gestartet)</label>
+    <input class="mi" id="phase-m-start" type="date">
+    <label class="ml">Ende (leer = läuft noch)</label>
+    <input class="mi" id="phase-m-ende" type="date">
+    <div class="mbr">
+      <button class="bs" onclick="closeModal('phase-m-edit')">Abbrechen</button>
+      <button class="bs" id="phase-m-del" style="color:var(--delete)" onclick="window.phase_delete()">Löschen</button>
+      <button class="bp" onclick="window.phase_save()">Speichern</button>
+    </div>
+  </div>
+</div>
 
 <div class="modal-overlay" id="hyp-m-update">
   <div class="modal-sheet">
@@ -10501,6 +10536,10 @@ function renderEntries(){
 }
 
 // ── QUICK DRINK ───────────────────────────
+function drinkToast(g, ml){
+  const warn = window.phase_warnung?.(g.name, [{ id:g.id, name:g.name, merkmale:g.merkmale||[] }]);
+  showToast(warn || `${BW_ICON[g.bewertung||'gut']} ${g.name}, ${ml} ml ✓`, warn ? 4500 : undefined);
+}
 async function quickDrink(gid){
   const g=getraenke.find(x=>x.id===gid);
   if(!g)return;
@@ -10508,7 +10547,7 @@ async function quickDrink(gid){
   if(!window.sbUser){
     entries.push({id:uid(),getraenkId:g.id,name:g.name,tags:g.tags,bewertung:g.bewertung||'gut',ml:g.ml,time});
     renderUI();
-    showToast(`${BW_ICON[g.bewertung||'gut']} ${g.name} · ${g.ml}ml ✓`);
+    drinkToast(g, g.ml);
     return;
   }
   const iso = getActiveISO();
@@ -10527,7 +10566,7 @@ async function quickDrink(gid){
     if(error) throw error;
     entries.push({id:data.id,getraenkId:g.id,name:g.name,tags:g.tags,bewertung:g.bewertung||'gut',ml:g.ml,time});
     renderUI();
-    showToast(`${BW_ICON[g.bewertung||'gut']} ${g.name} · ${g.ml}ml ✓`);
+    drinkToast(g, g.ml);
   } catch(err) {
     showToast('Fehler: ' + err.message);
   }
@@ -10569,7 +10608,7 @@ async function confirmDrink(){
     entries.push({id:uid(),getraenkId:g.id,name:g.name,tags:g.tags,bewertung:g.bewertung||'gut',ml,time,kommentar});
     closeModal('get-m-drink');drinkCtx=null;
     renderUI();
-    showToast(`${BW_ICON[g.bewertung||'gut']} ${g.name} · ${ml}ml ✓`);
+    drinkToast(g, ml);
     return;
   }
   const iso = getActiveISO();
@@ -10590,7 +10629,7 @@ async function confirmDrink(){
     entries.push({id:data.id,getraenkId:g.id,name:g.name,tags:g.tags,bewertung:g.bewertung||'gut',ml,time,kommentar});
     closeModal('get-m-drink');drinkCtx=null;
     renderUI();
-    showToast(`${BW_ICON[g.bewertung||'gut']} ${g.name} · ${ml}ml ✓`);
+    drinkToast(g, ml);
   } catch(err) {
     showToast('Fehler: ' + err.message);
   }
@@ -10873,6 +10912,7 @@ window.get_lpAction=function(btn){setTimeout(function(){if(window._lpFired!==und
   window.get_cycleBewertung = cycleBewertung;
   window.get_openNewGetraenk = openNewGetraenk;
   // Heute getrunkene Sorten mit Merkmalen (nur lesend, fuer die Ernaehrung)
+  window.get_tagesQuellen = () => entries.map(e=>getraenke.find(x=>x.id===e.getraenkId)).filter(Boolean).map(g=>({name:g.name,quellen:[{id:g.id,name:g.name,merkmale:g.merkmale||[]}]}));
   window.get_heuteMerkmale = () => entries.map(e=>getraenke.find(x=>x.id===e.getraenkId)).filter(Boolean).map(g=>({name:g.name,merkmale:g.merkmale||[]}));
   window.get_openTagMgr = openTagMgr;
   window.get_render = render;
@@ -11182,8 +11222,21 @@ function merkmalBadges(item){
   return `<span style="font-size:10px;margin-left:3px;letter-spacing:-1px" title="${ms.map(id=>MERKMALE.find(x=>x.id===id).label).join(', ')}">${ms.map(id=>MERKMALE.find(x=>x.id===id).emoji).join('')}</span>`;
 }
 
+// Einzelne Lebensmittel hinter einem Item (Gericht rekursiv inkl. sich selbst)
+function itemQuellen(item, depth){
+  if(!item || (depth||0) > 4) return [];
+  return [{ id:item.id, name:item.name, merkmale:item.merkmale||[] }]
+    .concat(...(item.type === 'gericht' ? gerichtZutaten(item).map(z => itemQuellen(itemById(z.id), (depth||0)+1)) : []));
+}
+function tagesQuellen(){
+  const ids = [];
+  Object.values(mealEntries).forEach(list => (list||[]).forEach(e => e.itemId && ids.push(e.itemId)));
+  (spontanEntries||[]).forEach(sp => (sp.items||[]).forEach(i => i.itemId && ids.push(i.itemId)));
+  return ids.map(itemById).filter(Boolean).map(it => ({ name:it.name, quellen:itemQuellen(it) }));
+}
 // Tageszeile: welche Merkmale steckten heute in welchen Lebensmitteln
 function renderMerkmaleTag(){
+  if(typeof window.phase_renderCard === 'function') window.phase_renderCard();
   const el = document.getElementById('ern-merkmale-tag');
   if(!el) return;
   const ids = [];
@@ -11517,7 +11570,8 @@ async function saveSpontan(){
     spontanEntries.push({ id:m.id, time, label, items: items.filter(i=>i.itemId) });
     closeModal('ern-m-spontan');
     renderUI();
-    showToast(`${itemRows.length} Item${itemRows.length>1?'s':''} um ${time} ✓`);
+    const warn = items.map(i => i.itemId && window.phase_warnung?.(i.name, itemQuellen(itemById(i.itemId)))).filter(Boolean)[0];
+    showToast(warn || `${itemRows.length} Item${itemRows.length>1?'s':''} um ${time} ✓`, warn ? 4500 : undefined);
   } catch(err) {
     showToast('Fehler: ' + err.message);
   }
@@ -11763,7 +11817,8 @@ async function addItemToMeal(mealId, itemId, menge, menge_wert, menge_einheit){
     time
   });
   renderUI();
-  showToast(`${BW_ICON[item.bewertung]} ${item.name} → ${getMeals().find(m=>m.id===mealId)?.label}`);
+  const warn = window.phase_warnung?.(item.name, itemQuellen(item));
+  showToast(warn || `${BW_ICON[item.bewertung]} ${item.name} → ${getMeals().find(m=>m.id===mealId)?.label}`, warn ? 4500 : undefined);
   if(!window.sbUser) return;
   const mahlzeitId = await ensureMahlzeit(mealId);
   if(!mahlzeitId){
@@ -12190,6 +12245,7 @@ window.ern_lpEntryAction=function(el){if(typeof openMoveModal==='function')openM
   window.ern_openEditItem = openEditItem;
   window.ern_onEinheitChange = onEinheitChange;
   window.ern_quickAdd = quickAdd;
+  window.ern_tagesQuellen = tagesQuellen;
   window.ern_saveComment = saveComment;
   window.ern_toggleComment = toggleComment;
   window.ern_toggleMeal = toggleMeal;
@@ -16401,6 +16457,8 @@ function renderUI(){
             </div>`).join('')}
         </div>` : ''}
 
+        ${typeof window.phase_htmlFor === 'function' ? window.phase_htmlFor(h.id) : ''}
+
         <div class="hyp-meta">
           <span class="hyp-date">Erstellt: ${formatDate(h.erstellt)}</span>
           <div class="hyp-actions">
@@ -16412,7 +16470,7 @@ function renderUI(){
       </div>
     </div>` : '';
 
-    return `<div class="hyp-card ${h.status}">
+    return `<div class="hyp-card ${h.status}" id="hyp-card-${h.id}" style="scroll-margin-top:80px">
       <div class="hyp-collapsed-header" onclick="window.hyp_toggleHyp('${h.id}')">
         <span class="hyp-chevron${isOpen?' open':''}">▼</span>
         <span class="hyp-preview${isOpen?' expanded':''}">"${escHtml(preview)}"</span>
@@ -16617,11 +16675,434 @@ async function confirmUpdate(){
   window.hyp_openEdit = openEdit;
   window.hyp_openUpdate = openUpdate;
   window.hyp_toggleHyp = toggleHyp;
+  window.hyp_open = id => { expandedIds.add(id); renderUI(); document.getElementById('hyp-card-'+id)?.scrollIntoView({block:'start'}); };
   window.hyp_confirmUpdate = confirmUpdate;
   window.hyp_openNewHyp = openNewHyp;
   window.hyp_render = render;
   window.hyp_saveHyp = saveHyp;
   window.hyp_render = render;
+})();
+
+// ═══════════════════════════════════════════
+// PHASEN MODULE - Testphasen zu Hypothesen
+// ═══════════════════════════════════════════
+// Verstoesse werden nie gespeichert, sondern immer aus den Eintraegen berechnet.
+(function() {
+let phasen = [];      // sortiert nach hypothese_id, nr
+let loaded = false;
+let editCtx = null;   // {id} oder {hypId}
+let editVerboten = new Set();
+let editAusnahmen = [];
+let auswertung = {};  // hypId -> {loading, data, modus}
+
+// ── DATUM ─────────────────────────────────
+function addDays(iso, n){ const d = new Date(iso+'T12:00:00'); d.setDate(d.getDate()+n); return isoDate(d); }
+function diffDays(a, b){ return Math.round((new Date(b+'T12:00:00') - new Date(a+'T12:00:00')) / 86400000); }
+function kurz(iso){ const [,m,d] = iso.split('-'); return `${+d}.${+m}.`; }
+function deckt(p, iso){ return !!p.start_datum && p.start_datum <= iso && (!p.end_datum || p.end_datum >= iso); }
+function status(p){
+  if(!p.start_datum) return 'offen';
+  if(p.end_datum && p.end_datum < today()) return 'fertig';
+  return p.start_datum > today() ? 'geplant' : 'laeuft';
+}
+function phaseAm(iso){ return phasen.find(p => p.verboten.length && deckt(p, iso)) || phasen.find(p => deckt(p, iso)) || null; }
+function merkmal(id){ return MERKMALE.find(m => m.id === id) || {emoji:'', label:id}; }
+function verbotenText(p){ return p.verboten.map(id => merkmal(id).label).join(', '); }
+
+// ── VERSTOSS-LOGIK ────────────────────────
+// quellen: [{id, name, merkmale}] = einzelne Lebensmittel, Zutaten oder Getraenke
+function verstossQuellen(p, quellen){
+  const frei = new Set(p.ausnahmen.map(a => a.id));
+  return quellen.filter(q => !frei.has(q.id) && (q.merkmale||[]).some(m => p.verboten.includes(m)));
+}
+// eintraege: [{name, quellen}]
+function verstoesse(p, eintraege){
+  const out = new Map();
+  eintraege.forEach(e => verstossQuellen(p, e.quellen).forEach(q => {
+    if(!out.has(q.id)) out.set(q.id, {id:q.id, name:q.name, in:new Set()});
+    if(e.name !== q.name) out.get(q.id).in.add(e.name);
+  }));
+  return [...out.values()];
+}
+function heuteEintraege(){
+  const e = typeof window.ern_tagesQuellen === 'function' ? window.ern_tagesQuellen() : [];
+  const g = typeof window.get_tagesQuellen === 'function' ? window.get_tagesQuellen() : [];
+  return e.concat(g);
+}
+// Fuer den Toast direkt beim Eintragen. Liefert Text oder ''.
+function warnung(name, quellen){
+  const p = phaseAm(getActiveISO());
+  if(!p) return '';
+  const v = verstossQuellen(p, quellen||[]);
+  if(!v.length) return '';
+  const woher = v.map(q => q.name).filter(n => n !== name);
+  return `⚠ ${name} enthält ${verbotenText(p)}${woher.length ? ' ('+[...new Set(woher)].join(', ')+')' : ''}`;
+}
+
+// ── DB ────────────────────────────────────
+async function loadFromDb(){
+  if(!window.sbUser || !window.sb) return;
+  const { data, error } = await window.sb.from('hypothesen_phasen')
+    .select('id, hypothese_id, nr, titel, regel, verboten, ausnahmen, start_datum, end_datum, geplante_tage')
+    .eq('user_id', window.sbUser.id).order('nr', { ascending:true });
+  if(error){ showToast('Phasen-Fehler: ' + error.message); return; }
+  phasen = (data||[]).map(norm);
+  loaded = true;
+}
+function norm(p){
+  return Object.assign({}, p, {
+    verboten: Array.isArray(p.verboten) ? p.verboten : [],
+    ausnahmen: Array.isArray(p.ausnahmen) ? p.ausnahmen : []
+  });
+}
+async function speichern(id, werte){
+  const { error } = await window.sb.from('hypothesen_phasen').update(werte).eq('id', id).eq('user_id', window.sbUser.id);
+  if(error) throw error;
+  Object.assign(phasen.find(p => p.id === id), werte);
+}
+function refresh(hypId){
+  if(hypId) delete auswertung[hypId];
+  renderCard();
+  if(typeof window.hyp_render === 'function') window.hyp_render();
+}
+async function render(){
+  if(!loaded) await loadFromDb();
+  refresh();
+}
+
+// ── TAGESKARTE IM JOURNAL ─────────────────
+function renderCard(){
+  const el = document.getElementById('phase-card');
+  if(!el) return;
+  const iso = getActiveISO();
+  const p = phaseAm(iso);
+  if(!p){ el.innerHTML = ''; return; }
+  const tag = diffDays(p.start_datum, iso) + 1;
+  const anzahl = phasen.filter(x => x.hypothese_id === p.hypothese_id).length;
+  const v = p.verboten.length ? verstoesse(p, heuteEintraege()) : [];
+  const farbe = v.length ? 'var(--warn)' : 'var(--accent2)';
+  const pct = Math.min(100, Math.round(tag / p.geplante_tage * 100));
+  const fertig = tag > p.geplante_tage;
+  const emoji = p.verboten.map(id => merkmal(id).emoji).join('');
+  let stand = '';
+  if(v.length){
+    stand = `<div style="margin-top:8px;color:var(--warn);font-weight:600">⚠ Ausrutscher-Tag</div>` + v.map(x => `
+      <div style="display:flex;align-items:center;gap:8px;margin-top:5px">
+        <span style="flex:1">${emoji} ${escHtml(x.name)}${x.in.size ? ` <span style="color:var(--muted)">in ${escHtml([...x.in].join(', '))}</span>` : ''}</span>
+        <button class="btn-sm phase-ok" onclick="window.phase_erlauben('${p.id}','${x.id}')">Ist erlaubt</button>
+      </div>`).join('');
+  } else if(p.verboten.length){
+    stand = `<div style="margin-top:8px;color:var(--muted)">✓ ${escHtml(verbotenText(p))}: bisher nichts eingetragen</div>`;
+  }
+  el.innerHTML = `<div class="phase-card" style="border-left-color:${farbe}">
+    <div onclick="window.phase_zurHypothese('${p.hypothese_id}')" style="cursor:pointer">
+      <div style="display:flex;justify-content:space-between;gap:8px">
+        <span style="font-weight:600">🧪 Phase ${p.nr} von ${anzahl}: ${escHtml(p.titel)}</span>
+        <span style="color:var(--muted);white-space:nowrap">Tag ${tag}${fertig ? '' : ' von '+p.geplante_tage}</span>
+      </div>
+      <div class="phase-bar"><div style="width:${pct}%;background:${farbe}"></div></div>
+      ${fertig && !p.end_datum ? `<div style="margin-top:8px;color:var(--accent);font-weight:600">${p.geplante_tage} Tage sind um. Tippen für die Auswertung.</div>` : ''}
+    </div>
+    ${stand}
+  </div>`;
+}
+function zurHypothese(hypId){
+  switchTab('hyp');
+  if(typeof window.hyp_open === 'function') window.hyp_open(hypId);
+}
+async function erlauben(phaseId, itemId){
+  const p = phasen.find(x => x.id === phaseId);
+  const v = verstoesse(p, heuteEintraege()).find(x => x.id === itemId);
+  if(!p || !v) return;
+  if(!confirm(`"${v.name}" in Phase ${p.nr} immer erlauben? Gilt auch rückwirkend. Zurücknehmen kannst du das in der Phase.`)) return;
+  try {
+    await speichern(p.id, { ausnahmen: p.ausnahmen.concat({ id:v.id, name:v.name }) });
+    refresh(p.hypothese_id);
+    showToast(`${v.name} ist in dieser Phase erlaubt ✓`);
+  } catch(err){ showToast('Fehler: ' + err.message); }
+}
+
+// ── BLOCK IN DER HYPOTHESE ────────────────
+function htmlFor(hypId){
+  const ps = phasen.filter(p => p.hypothese_id === hypId);
+  const zeilen = ps.map(p => {
+    const st = status(p);
+    let zeit = `geplant: ${p.geplante_tage} Tage`;
+    if(st === 'laeuft') zeit = `seit ${kurz(p.start_datum)}, Tag ${diffDays(p.start_datum, today())+1} von ${p.geplante_tage}`;
+    if(st === 'geplant') zeit = `startet am ${kurz(p.start_datum)}, ${p.geplante_tage} Tage`;
+    if(st === 'fertig') zeit = `${kurz(p.start_datum)} bis ${kurz(p.end_datum)}, ${diffDays(p.start_datum, p.end_datum)+1} Tage`;
+    const knopf = st === 'offen' ? `<button class="btn-sm" onclick="window.phase_starten('${p.id}')">▶ Heute starten</button>`
+      : (st === 'laeuft' && !p.end_datum) ? `<button class="btn-sm" onclick="window.phase_beenden('${p.id}')">■ Beenden</button>` : '';
+    return `<div class="phase-row ${st}">
+      <div style="display:flex;gap:8px;align-items:flex-start">
+        <div style="flex:1">
+          <div style="font-weight:600;color:var(--text)">${st==='fertig'?'✓ ':st==='laeuft'?'● ':'○ '}Phase ${p.nr}: ${escHtml(p.titel)}</div>
+          <div style="color:var(--muted);font-size:10px;margin-top:2px">${zeit}</div>
+        </div>
+        ${knopf}<button class="btn-sm" onclick="window.phase_openEdit('${p.id}')">✎</button>
+      </div>
+      ${p.regel ? `<div style="margin-top:5px;line-height:1.5">${escHtml(p.regel)}</div>` : ''}
+    </div>`;
+  }).join('');
+  const gestartet = ps.some(p => p.start_datum && p.start_datum <= today());
+  return `<div class="hyp-log">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+      <span class="ml" style="margin:0">🧪 Testphasen</span>
+      <button class="btn-sm" onclick="window.phase_openNew('${hypId}')">+ Phase</button>
+    </div>
+    ${zeilen}
+    ${gestartet ? auswertungHtml(hypId) : ''}
+  </div>`;
+}
+async function starten(id){
+  const p = phasen.find(x => x.id === id);
+  const lauf = phasen.find(x => x.id !== id && x.hypothese_id === p.hypothese_id && status(x) === 'laeuft');
+  const t = today();
+  if(lauf && lauf.start_datum >= t){ showToast(`Phase ${lauf.nr} hat erst heute begonnen`); return; }
+  if(!confirm(`Phase ${p.nr} "${p.titel}" heute starten?` + (lauf ? ` Phase ${lauf.nr} endet damit gestern.` : ''))) return;
+  try {
+    if(lauf) await speichern(lauf.id, { end_datum: addDays(t, -1) });
+    await speichern(id, { start_datum: t, end_datum: null });
+    refresh(p.hypothese_id);
+    showToast(`Phase ${p.nr} gestartet ✓`);
+  } catch(err){ showToast('Fehler: ' + err.message); }
+}
+async function beenden(id){
+  const p = phasen.find(x => x.id === id);
+  if(!confirm(`Phase ${p.nr} beenden? Heute zählt noch dazu.`)) return;
+  try {
+    await speichern(id, { end_datum: today() });
+    refresh(p.hypothese_id);
+    showToast(`Phase ${p.nr} beendet ✓`);
+  } catch(err){ showToast('Fehler: ' + err.message); }
+}
+
+// ── DIALOG ────────────────────────────────
+function fillModal(p, nr){
+  const set = (k, v) => { document.getElementById('phase-m-'+k).value = v == null ? '' : v; };
+  document.getElementById('phase-m-title').textContent = `Phase ${nr} ${editCtx.id ? 'bearbeiten' : 'anlegen'}`;
+  set('titel', p.titel); set('regel', p.regel); set('tage', p.geplante_tage || 21);
+  set('start', p.start_datum); set('ende', p.end_datum);
+  editVerboten = new Set(p.verboten || []);
+  editAusnahmen = (p.ausnahmen || []).slice();
+  document.getElementById('phase-m-del').style.display = editCtx.id ? '' : 'none';
+  renderModalBtns();
+  openModal('phase-m-edit');
+}
+function renderModalBtns(){
+  document.getElementById('phase-m-verboten').innerHTML = MERKMALE.map(m =>
+    `<button class="db${editVerboten.has(m.id)?' sel':''}" onclick="window.phase_toggleVerboten('${m.id}')">${m.emoji} ${m.label}</button>`).join('');
+  document.getElementById('phase-m-ausnahmen').innerHTML = editAusnahmen.length
+    ? editAusnahmen.map((a,i) => `<button class="db sel" onclick="window.phase_removeAusnahme(${i})">${escHtml(a.name)} ✕</button>`).join('')
+    : `<span style="font-size:11px;color:var(--muted)">Keine. Hinzufügen über "Ist erlaubt" auf der Tageskarte.</span>`;
+}
+function openEdit(id){
+  const p = phasen.find(x => x.id === id);
+  editCtx = { id, hypId:p.hypothese_id, nr:p.nr };
+  fillModal(p, p.nr);
+}
+function openNew(hypId){
+  const nr = Math.max(0, ...phasen.filter(p => p.hypothese_id === hypId).map(p => p.nr)) + 1;
+  editCtx = { hypId, nr };
+  fillModal({}, nr);
+}
+async function save(){
+  if(!editCtx || !window.sbUser) return;
+  const val = k => document.getElementById('phase-m-'+k).value.trim();
+  const w = {
+    titel: val('titel'), regel: val('regel') || null,
+    geplante_tage: parseInt(val('tage')) || 21,
+    start_datum: val('start') || null, end_datum: val('ende') || null,
+    verboten: [...editVerboten], ausnahmen: editAusnahmen
+  };
+  if(!w.titel){ showToast('Bitte einen Namen eingeben'); return; }
+  if(w.geplante_tage < 1){ showToast('Die Dauer muss mindestens 1 Tag sein'); return; }
+  if(w.end_datum && !w.start_datum){ showToast('Ende ohne Start geht nicht'); return; }
+  if(w.end_datum && w.end_datum < w.start_datum){ showToast('Das Ende liegt vor dem Start'); return; }
+  const konflikt = w.start_datum && phasen.find(x => x.id !== editCtx.id && x.hypothese_id === editCtx.hypId && x.start_datum
+    && x.start_datum <= (w.end_datum || '9999') && w.start_datum <= (x.end_datum || '9999'));
+  if(konflikt){ showToast(`Überschneidet sich mit Phase ${konflikt.nr}`, 3500); return; }
+  try {
+    if(editCtx.id) await speichern(editCtx.id, w);
+    else {
+      const { data, error } = await window.sb.from('hypothesen_phasen')
+        .insert(Object.assign({ user_id:window.sbUser.id, hypothese_id:editCtx.hypId, nr:editCtx.nr }, w)).select().single();
+      if(error) throw error;
+      phasen.push(norm(data));
+    }
+    closeModal('phase-m-edit');
+    refresh(editCtx.hypId);
+    showToast('Phase gespeichert ✓');
+  } catch(err){ showToast('Fehler: ' + err.message); }
+}
+async function del(){
+  if(!editCtx?.id || !confirm(`Phase ${editCtx.nr} löschen? Deine Einträge bleiben erhalten.`)) return;
+  try {
+    const { error } = await window.sb.from('hypothesen_phasen').delete().eq('id', editCtx.id).eq('user_id', window.sbUser.id);
+    if(error) throw error;
+    phasen = phasen.filter(p => p.id !== editCtx.id);
+    closeModal('phase-m-edit');
+    refresh(editCtx.hypId);
+    showToast('Phase gelöscht');
+  } catch(err){ showToast('Fehler: ' + err.message); }
+}
+
+// ── AUSWERTUNG ────────────────────────────
+const VORHER_TAGE = 28;
+const MIN_TAGE = 5; // darunter ist ein Mittelwert nicht belastbar
+async function alle(bau){ // seitenweise, Supabase liefert maximal 1000 Zeilen
+  const out = [];
+  for(let from=0; ; from+=1000){
+    const { data, error } = await bau().range(from, from+999);
+    if(error) throw error;
+    out.push(...(data||[]));
+    if((data||[]).length < 1000) return out;
+  }
+}
+async function ladeAuswertung(hypId){
+  const uidv = window.sbUser.id, sb = window.sb;
+  const ps = phasen.filter(p => p.hypothese_id === hypId && p.start_datum && p.start_datum <= today()).sort((a,b) => a.start_datum < b.start_datum ? -1 : 1);
+  const t0 = ps[0].start_datum;
+  const [sW, sR, eW, eR, bW, bM, lib, gz, mahl, trink] = await Promise.all([
+    alle(() => sb.from('schmerz_anker_werte').select('tagesdatum, region_id, seite, wert').eq('user_id', uidv).order('id')),
+    alle(() => sb.from('schmerz_regionen').select('id, name, sortierung').eq('user_id', uidv).order('sortierung')),
+    alle(() => sb.from('entz_anker_werte').select('tagesdatum, region_id, wert').eq('user_id', uidv).order('id')),
+    alle(() => sb.from('entz_regionen').select('id, name, sortierung').eq('user_id', uidv).order('sortierung')),
+    alle(() => sb.from('bef_metric_values').select('tagesdatum, metrik_id, wert').eq('user_id', uidv).order('id')),
+    alle(() => sb.from('bef_metriken').select('id, name, aktiv').eq('user_id', uidv).order('sortierung')),
+    alle(() => sb.from('ern_lebensmittel').select('id, name, typ, merkmale').eq('user_id', uidv).order('id')),
+    alle(() => sb.from('ern_gericht_zutaten').select('gericht_id, zutat_id').order('id')),
+    alle(() => sb.from('ern_mahlzeiten').select('tagesdatum, ern_mahlzeit_items(lebensmittel_id)').eq('user_id', uidv).gte('tagesdatum', t0).order('id')),
+    alle(() => sb.from('get_eintraege').select('erfasst_am, sorte_id, get_sorten(name, merkmale)').eq('user_id', uidv).gte('erfasst_am', new Date(t0+'T00:00:00').toISOString()).order('id'))
+  ]);
+
+  // Zeilen: {name, gruppe, besser: -1 niedriger / +1 hoeher, tage:{iso:wert}}
+  const zeilen = [];
+  function zeile(name, gruppe, besser, rows, agg){
+    const roh = {};
+    rows.forEach(r => { if(r.wert != null) (roh[r.tagesdatum] = roh[r.tagesdatum] || []).push(Number(r.wert)); });
+    const tage = {};
+    Object.keys(roh).forEach(d => { tage[d] = agg === 'max' ? Math.max(...roh[d]) : roh[d].reduce((a,b)=>a+b,0)/roh[d].length; });
+    if(Object.keys(tage).length) zeilen.push({ name, gruppe, besser, tage });
+  }
+  sR.forEach(r => {
+    const rows = sW.filter(w => w.region_id === r.id);
+    const seiten = new Set(rows.map(w => w.seite));
+    // Nur links/rechts getrennt erfasst -> getrennt zeigen, sonst staerkere Seite
+    if(seiten.has('L') && seiten.has('R') && !seiten.has('B')){
+      zeile(r.name+' links', 'Schmerz', -1, rows.filter(w => w.seite === 'L'), 'max');
+      zeile(r.name+' rechts', 'Schmerz', -1, rows.filter(w => w.seite === 'R'), 'max');
+    } else zeile(r.name, 'Schmerz', -1, rows, 'max');
+  });
+  eR.forEach(r => zeile(r.name, 'Haut', -1, eW.filter(w => w.region_id === r.id), 'max'));
+  bM.filter(m => m.aktiv).forEach(m => zeile(m.name, 'Befinden', m.name === 'Brain Fog' ? -1 : 1, bW.filter(w => w.metrik_id === m.id), 'mittel'));
+
+  // Tageseintraege fuer Ausrutscher (inkl. ausgeblendeter Lebensmittel)
+  const libMap = new Map(lib.map(l => [l.id, l]));
+  const zut = {};
+  gz.forEach(z => (zut[z.gericht_id] = zut[z.gericht_id] || []).push(z.zutat_id));
+  function quellen(id, tiefe){
+    const l = libMap.get(id);
+    if(!l || tiefe > 4) return [];
+    return [{ id:l.id, name:l.name, merkmale:l.merkmale||[] }].concat(...(l.typ === 'gericht' ? (zut[id]||[]).map(z => quellen(z, tiefe+1)) : []));
+  }
+  const essen = {};
+  mahl.forEach(m => (m.ern_mahlzeit_items||[]).forEach(i => {
+    (essen[m.tagesdatum] = essen[m.tagesdatum] || []).push({ name:libMap.get(i.lebensmittel_id)?.name || '?', quellen:quellen(i.lebensmittel_id, 0) });
+  }));
+  const essensTage = new Set(Object.keys(essen));
+  trink.forEach(g => {
+    const d = isoDate(new Date(g.erfasst_am));
+    (essen[d] = essen[d] || []).push({ name:g.get_sorten?.name || '?', quellen:[{ id:g.sorte_id, name:g.get_sorten?.name || '?', merkmale:g.get_sorten?.merkmale || [] }] });
+  });
+
+  // Vorher = die letzten 28 Tage MIT Eintraegen vor Phase 1
+  const vorher = [...new Set(zeilen.flatMap(z => Object.keys(z.tage)))].filter(d => d < t0).sort().slice(-VORHER_TAGE);
+  return { zeilen, vorher:new Set(vorher), vorherText: vorher.length ? `${kurz(vorher[0])} bis ${kurz(vorher[vorher.length-1])}` : '', essen, essensTage, phasenIds:ps.map(p => p.id) };
+}
+function spalten(a, modus){
+  const cols = [];
+  if(a.data.vorher.size) cols.push({ titel:'Vorher', sub:a.data.vorherText, hat:d => a.data.vorher.has(d) });
+  a.data.phasenIds.map(id => phasen.find(p => p.id === id)).filter(Boolean).forEach(p => {
+    const ende = p.end_datum && p.end_datum < today() ? p.end_datum : today();
+    if(modus === 'wochen'){
+      for(let s=p.start_datum, w=1; s<=ende; s=addDays(s,7), w++){
+        const e = addDays(s,6) < ende ? addDays(s,6) : ende;
+        cols.push({ titel:`P${p.nr} W${w}`, sub:`ab ${kurz(s)}`, phase:p, hat:d => d>=s && d<=e });
+      }
+    } else cols.push({ titel:`Phase ${p.nr}`, sub:p.titel, phase:p, hat:d => d>=p.start_datum && d<=ende });
+  });
+  return cols;
+}
+function auswertungHtml(hypId){
+  const a = auswertung[hypId];
+  if(!a) return `<button class="btn-ghost" style="width:100%;margin-top:8px" onclick="window.phase_auswerten('${hypId}')">📊 Phasen vergleichen</button>`;
+  if(a.loading) return `<div style="font-size:11px;color:var(--muted);padding:8px 0">Lade Auswertung...</div>`;
+  const cols = spalten(a, a.modus);
+  const fmt = x => x.toFixed(1).replace('.', ',');
+  const mittel = (z, c) => { const w = Object.keys(z.tage).filter(c.hat).map(d => z.tage[d]); return { n:w.length, m:w.length ? w.reduce((x,y)=>x+y,0)/w.length : null }; };
+  let gruppe = '';
+  const body = a.data.zeilen.map(z => {
+    const w = cols.map(c => mittel(z, c));
+    if(w.every(x => !x.n) || (z.besser < 0 && w.every(x => !x.m))) return ''; // immer 0 oder leer: weglassen
+    const kopf = z.gruppe !== gruppe ? `<tr><td colspan="${cols.length+1}" class="phase-gruppe">${z.gruppe}</td></tr>` : '';
+    gruppe = z.gruppe;
+    const ref = w[0];
+    return kopf + `<tr><td>${escHtml(z.name)}</td>` + w.map((x,i) => {
+      if(!x.n) return '<td>-</td>';
+      let stil = x.n < MIN_TAGE ? 'opacity:.5' : '';
+      if(i && x.n >= MIN_TAGE && ref.n >= MIN_TAGE && Math.abs(x.m-ref.m) >= 0.3)
+        stil = `font-weight:700;color:${(x.m-ref.m)*z.besser > 0 ? 'var(--accent2)' : 'var(--delete)'}`;
+      return `<td style="${stil}">${fmt(x.m)}<small>${x.n} T</small></td>`;
+    }).join('') + '</tr>';
+  }).join('');
+  const aus = cols.map(c => {
+    if(!c.phase || !c.phase.verboten.length) return '<td>-</td>';
+    const tage = Object.keys(a.data.essen).filter(c.hat).filter(d => verstoesse(c.phase, a.data.essen[d]).length).length;
+    const n = [...a.data.essensTage].filter(c.hat).length;
+    return `<td>${tage}<small>von ${n} T</small></td>`;
+  }).join('');
+  const mod = (id, l) => `<button class="db${a.modus===id?' sel':''}" onclick="window.phase_setModus('${hypId}','${id}')">${l}</button>`;
+  return `<div style="margin-top:12px">
+    <div style="display:flex;gap:6px;margin-bottom:8px">${mod('phasen','Phasen')}${mod('wochen','Wochen')}</div>
+    <div style="overflow-x:auto"><table class="phase-table">
+      <tr><th></th>${cols.map(c => `<th>${c.titel}<small>${escHtml(c.sub)}</small></th>`).join('')}</tr>
+      ${body}
+      <tr><td colspan="${cols.length+1}" class="phase-gruppe">Disziplin</td></tr>
+      <tr><td>Ausrutscher-Tage</td>${aus}</tr>
+    </table></div>
+    <div style="font-size:10px;color:var(--muted);line-height:1.5;margin-top:8px">Mittelwert aller Tage mit Eintrag. T = Anzahl Tage. Blass: weniger als ${MIN_TAGE} Tage, noch nicht aussagekräftig. Grün: besser als vorher, rot: schlechter (ab 0,3 Unterschied). Schmerz und Haut: niedriger ist besser.</div>
+  </div>`;
+}
+async function auswerten(hypId){
+  auswertung[hypId] = { loading:true, modus:'phasen' };
+  window.hyp_render();
+  try {
+    auswertung[hypId] = { data: await ladeAuswertung(hypId), modus:'phasen' };
+  } catch(err){
+    delete auswertung[hypId];
+    showToast('Auswertung-Fehler: ' + err.message);
+  }
+  window.hyp_render();
+}
+
+// Exports
+  window.phase_render = render;
+  window.phase_renderCard = renderCard;
+  window.phase_warnung = warnung;
+  window.phase_htmlFor = htmlFor;
+  window.phase_erlauben = erlauben;
+  window.phase_zurHypothese = zurHypothese;
+  window.phase_starten = starten;
+  window.phase_beenden = beenden;
+  window.phase_openEdit = openEdit;
+  window.phase_openNew = openNew;
+  window.phase_save = save;
+  window.phase_delete = del;
+  window.phase_auswerten = auswerten;
+  window.phase_setModus = (hypId, m) => { auswertung[hypId].modus = m; window.hyp_render(); };
+  window.phase_toggleVerboten = id => { editVerboten.has(id) ? editVerboten.delete(id) : editVerboten.add(id); renderModalBtns(); };
+  window.phase_removeAusnahme = i => { editAusnahmen.splice(i, 1); renderModalBtns(); };
 })();
 
 // ═══════════════════════════════════════════
@@ -17419,7 +17900,7 @@ async function initAllModules(){
   injectModules();
   // Custom-Reihenfolge laden (falls vorhanden) bevor wir rendern
   await loadOrderAndApply();
-  ['med','supp','haut','bef','stress','infekt','entz','get','ern','schmerz','stuhl','verd','akt','regen','messw','fam','hyp','notes'].forEach(function(m){
+  ['med','supp','haut','bef','stress','infekt','entz','get','ern','schmerz','stuhl','verd','akt','regen','messw','fam','hyp','phase','notes'].forEach(function(m){
     try{var fn=window[m+'_render'];if(typeof fn==='function')fn();}
     catch(e){console.warn(m+':',e.message);}
   });
