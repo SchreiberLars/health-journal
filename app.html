@@ -1732,6 +1732,13 @@ function timestampFromTime(timeStr, isoDate){
 }
 // "HH:MM" -> Minuten seit Mitternacht
 function timeToMin(t){ if(!t) return null; const [h,m]=t.split(':').map(Number); return h*60+m; }
+// Merkmale fuer Lebensmittel und Getraenke. Gerichte erben sie von ihren Zutaten.
+const MERKMALE = [
+  {id:'milch',    emoji:'🥛', label:'Milch'},
+  {id:'gluten',   emoji:'🌾', label:'Gluten'},
+  {id:'fructane', emoji:'🧅', label:'Fructane'},
+  {id:'zucker',   emoji:'🍬', label:'Zucker'},
+];
 function isoDate(d){
   // Lokale Datum-Komponenten verwenden (nicht UTC), sonst Off-by-one in Zeitzonen mit Offset > 0
   const y = d.getFullYear();
@@ -4005,6 +4012,9 @@ function injectModules() {
 
     <label class="ml">Tags <span style="color:var(--muted);font-size:9px">(mehrere möglich · keiner = neutral)</span></label>
     <div class="tag-sel" id="get-m-new-tags"></div>
+
+    <label class="ml">Enthält <span style="color:var(--muted);font-size:9px">(antippen, mehrere möglich)</span></label>
+    <div class="dq" id="get-m-new-merkmale"></div>
 
     <label class="ml">Bewertung <span style="color:var(--muted);font-size:9px">(tippen zum Wechseln)</span></label>
     <button class="bw-btn gut" id="get-bw-btn" onclick="window.get_cycleBewertung()">✅ Gut für mich</button>
@@ -10262,7 +10272,7 @@ async function loadStammdaten(){
     // Sorten + ihre Tag-Verknuepfungen
     const { data: sortenRows, error: sErr } = await window.sb
       .from('get_sorten')
-      .select('id, name, standard_menge_ml, bewertung, sortierung, get_sorte_tag(tag_id)')
+      .select('id, name, standard_menge_ml, bewertung, sortierung, merkmale, get_sorte_tag(tag_id)')
       .eq('user_id', window.sbUser.id)
       .eq('aktiv', true)
       .order('sortierung', { ascending: true })
@@ -10273,6 +10283,7 @@ async function loadStammdaten(){
       name: s.name,
       ml: s.standard_menge_ml || 250,
       bewertung: s.bewertung || 'gut',
+      merkmale: Array.isArray(s.merkmale) ? s.merkmale : [],
       sortierung: s.sortierung,
       tags: (s.get_sorte_tag || []).map(st => st.tag_id)
     }));
@@ -10350,6 +10361,8 @@ function render(){
 function renderUI(){
   renderGetraenke();
   renderEntries();
+  // Zeile 'Heute enthalten' in der Ernaehrung zaehlt Getraenke mit
+  if(typeof window.ern_renderMerkmaleTag==='function') window.ern_renderMerkmaleTag();
 }
 
 function renderGetraenke(){
@@ -10383,7 +10396,7 @@ function renderGetraenke(){
     const bw = g.bewertung||'gut';
     return `<button class="chip" data-gid="${g.id}" onclick="window.get_quickDrink('${g.id}')"
       style="background:${BW_COLOR[bw]};border-color:${BW_BORDER[bw]}">
-      ${g.name} <span style="font-size:10px;color:var(--muted)">${g.ml}ml</span>
+      ${g.name}${merkmalEmojis(g)} <span style="font-size:10px;color:var(--muted)">${g.ml}ml</span>
     </button>`;
   }).join('') + `<button class="chip-add" onclick="window.get_openNewGetraenk()">+</button>`;
 }
@@ -10477,7 +10490,7 @@ function renderEntries(){
     const g = getraenke.find(x=>x.id===e.getraenkId);
     const bw = g?.bewertung || e.bewertung || 'gut';
     return '<div class="entry-chip '+bw+'" role="button" tabindex="0" onclick="window.get_openEditMl(\''+e.id+'\')">' +
-      e.name +
+      e.name + (g ? merkmalEmojis(g) : '') +
       '<span class="ec-ml">'+e.ml+'ml</span>'+
       '<span class="ec-time">'+e.time+'</span>'+
       (e.kommentar ? '<span onclick="event.stopPropagation();window.get_showKommentar(\''+e.id+'\')" style="font-size:11px;cursor:pointer;-webkit-user-select:none;-webkit-touch-callout:none">💬</span>' : '') +
@@ -10649,6 +10662,7 @@ function openNewGetraenk(){
   document.getElementById('get-m-new-name').value='';
   document.getElementById('get-m-new-ml').value='';
   renderNewTags([]);
+  renderNewMerkmale([]);
   updateNewQuick();
   openModal('get-m-new');
   setTimeout(()=>{setBewertung('gut');document.getElementById('get-m-new-name').focus();},50);
@@ -10662,9 +10676,20 @@ function openEditGetraenk(gid){
   document.getElementById('get-m-new-name').value=g.name;
   document.getElementById('get-m-new-ml').value=g.ml;
   renderNewTags(g.tags);
+  renderNewMerkmale(g.merkmale||[]);
   updateNewQuick();
   openModal('get-m-new');
   setTimeout(()=>{setBewertung(g.bewertung||'gut');document.getElementById('get-m-new-name').focus();},50);
+}
+
+function renderNewMerkmale(sel){
+  document.getElementById('get-m-new-merkmale').innerHTML=MERKMALE.map(m=>
+    `<button class="db${sel.includes(m.id)?' sel':''}" onclick="this.classList.toggle('sel')" data-mid="${m.id}">${m.emoji} ${m.label}</button>`
+  ).join('');
+}
+function merkmalEmojis(g){
+  const ms=MERKMALE.filter(m=>(g.merkmale||[]).includes(m.id));
+  return ms.length?`<span style="font-size:10px;margin-left:3px;letter-spacing:-1px" title="${ms.map(m=>m.label).join(', ')}">${ms.map(m=>m.emoji).join('')}</span>`:'';
 }
 
 function renderNewTags(selectedTags){
@@ -10692,17 +10717,18 @@ async function saveGetraenk(){
   const name=document.getElementById('get-m-new-name').value.trim();
   const ml=parseInt(document.getElementById('get-m-new-ml').value)||0;
   const selTags=[...document.querySelectorAll('#get-m-new-tags .tag-btn.sel')].map(b=>b.dataset.tid);
+  const merkmale=[...document.querySelectorAll('#get-m-new-merkmale .db.sel')].map(b=>b.dataset.mid);
   if(!name){showToast('Name fehlt');return}
   if(ml<=0){showToast('Volumen eingeben');return}
   if(!window.sbUser){
     if(editCtx){
       const g=getraenke.find(x=>x.id===editCtx.gid);
-      if(g){g.name=name;g.ml=ml;g.tags=selTags;g.bewertung=currentBewertung;}
+      if(g){g.name=name;g.ml=ml;g.tags=selTags;g.bewertung=currentBewertung;g.merkmale=merkmale;}
       // sync entries cache
       entries.forEach(e=>{ if(e.getraenkId===editCtx.gid){ e.name=name; e.tags=selTags; e.bewertung=currentBewertung; }});
       showToast(`${name} gespeichert ✓`);
     } else {
-      getraenke.push({id:uid(),name,ml,tags:selTags,bewertung:currentBewertung});
+      getraenke.push({id:uid(),name,ml,tags:selTags,bewertung:currentBewertung,merkmale});
       showToast(`${name} hinzugefügt`);
     }
     getraenke.sort((a,b)=>a.name.localeCompare(b.name,'de')||a.ml-b.ml);
@@ -10714,13 +10740,13 @@ async function saveGetraenk(){
     if(editCtx){
       const { error } = await window.sb
         .from('get_sorten')
-        .update({ name, standard_menge_ml: ml, bewertung: currentBewertung })
+        .update({ name, standard_menge_ml: ml, bewertung: currentBewertung, merkmale })
         .eq('id', editCtx.gid)
         .eq('user_id', window.sbUser.id);
       if(error) throw error;
       sorteId = editCtx.gid;
       const g=getraenke.find(x=>x.id===sorteId);
-      if(g){g.name=name;g.ml=ml;g.bewertung=currentBewertung;g.tags=selTags;}
+      if(g){g.name=name;g.ml=ml;g.bewertung=currentBewertung;g.tags=selTags;g.merkmale=merkmale;}
       // Update entries cache
       entries.forEach(e=>{ if(e.getraenkId===sorteId){ e.name=name; e.tags=selTags; e.bewertung=currentBewertung; }});
     } else {
@@ -10732,6 +10758,7 @@ async function saveGetraenk(){
           name,
           standard_menge_ml: ml,
           bewertung: currentBewertung,
+          merkmale,
           aktiv: true,
           sortierung: sortMax + 10
         })
@@ -10739,7 +10766,7 @@ async function saveGetraenk(){
         .single();
       if(error) throw error;
       sorteId = data.id;
-      getraenke.push({id:sorteId,name,ml,bewertung:currentBewertung,tags:selTags,sortierung:data.sortierung});
+      getraenke.push({id:sorteId,name,ml,bewertung:currentBewertung,tags:selTags,merkmale,sortierung:data.sortierung});
     }
     // Sync tag-Verknuepfungen: alle alten loeschen, alle neuen anlegen
     {
@@ -10844,6 +10871,8 @@ window.get_lpAction=function(btn){setTimeout(function(){if(window._lpFired!==und
   window.get_confirmDrink = confirmDrink;
   window.get_cycleBewertung = cycleBewertung;
   window.get_openNewGetraenk = openNewGetraenk;
+  // Heute getrunkene Sorten mit Merkmalen (nur lesend, fuer die Ernaehrung)
+  window.get_heuteMerkmale = () => entries.map(e=>getraenke.find(x=>x.id===e.getraenkId)).filter(Boolean).map(g=>({name:g.name,merkmale:g.merkmale||[]}));
   window.get_openTagMgr = openTagMgr;
   window.get_render = render;
   window.get_showKommentar = showKommentar;
@@ -10864,13 +10893,6 @@ const BW_ICON  = { gut:'✅', unklar:'❓', schlecht:'❌' };
 const BW_COLOR = { gut:'color-mix(in srgb,#27ae60 15%,var(--surface))', unklar:'color-mix(in srgb,var(--gold) 15%,var(--surface))', schlecht:'color-mix(in srgb,var(--delete) 15%,var(--surface))' };
 const BW_BORDER = { gut:'#27ae60', unklar:'var(--gold)', schlecht:'var(--delete)' };
 const MENGE_QUICK = ['50g','100g','150g','200g','1 Stk','2 Stk','1 EL','2 EL','1 Portion'];
-// Merkmale je Lebensmittel. Gerichte erben sie von ihren Zutaten.
-const MERKMALE = [
-  {id:'milch',    emoji:'🥛', label:'Milch'},
-  {id:'gluten',   emoji:'🌾', label:'Gluten'},
-  {id:'fructane', emoji:'🧅', label:'Fructane'},
-  {id:'zucker',   emoji:'🍬', label:'Zucker'},
-];
 
 // Fixed-Slot Mahlzeiten + dynamische Snacks
 // mealKey-Konvention:
@@ -11186,6 +11208,9 @@ function renderMerkmaleTag(){
       (hits[m] = hits[m] || new Set()).add(label);
     });
   });
+  // Getraenke von heute mitzaehlen
+  (typeof window.get_heuteMerkmale === 'function' ? window.get_heuteMerkmale() : []).forEach(g =>
+    g.merkmale.forEach(m => { (hits[m] = hits[m] || new Set()).add(g.name); }));
   const active = merkmalFilter;
   const btns = MERKMALE.map(m => {
     const on = !!hits[m.id];
@@ -12171,6 +12196,7 @@ window.ern_lpEntryAction=function(el){if(typeof openMoveModal==='function')openM
   window.ern_toggleZutat = toggleZutat;
   window.ern_toggleMerkmal = toggleMerkmal;
   window.ern_setMerkmalFilter = setMerkmalFilter;
+  window.ern_renderMerkmaleTag = renderMerkmaleTag;
   window.ern_confirmAdd = confirmAdd;
   window.ern_cycleBewertung = cycleBewertung;
   window.ern_openNewItem = openNewItem;
@@ -12182,6 +12208,7 @@ window.ern_lpEntryAction=function(el){if(typeof openMoveModal==='function')openM
   window.ern_toggleZutat = toggleZutat;
   window.ern_toggleMerkmal = toggleMerkmal;
   window.ern_setMerkmalFilter = setMerkmalFilter;
+  window.ern_renderMerkmaleTag = renderMerkmaleTag;
   window.ern_setZutatWert = setZutatWert;
   window.ern_setZutatEinheit = setZutatEinheit;
   window.ern_saveItem = saveItem;
