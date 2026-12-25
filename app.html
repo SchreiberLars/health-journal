@@ -1333,7 +1333,7 @@ window.sbUser = null;
       <button class="btn-ghost" onclick="window.notes_openCapture()">+ Notiz</button>
     </div>
     <div style="font-size:10px;color:var(--muted);line-height:1.5;margin-bottom:10px">
-      Schnelle Beobachtungen, Hypothesen und Fragen — über den runden Button rechts unten von überall erreichbar.
+      Schnelle Beobachtungen und Fragen, über den runden Button rechts unten von überall erreichbar. Hypothesen landen direkt in der Liste darunter.
     </div>
     <div class="note-filter-row" id="notes-filter-row"></div>
     <div id="notes-list"></div>
@@ -1344,7 +1344,7 @@ window.sbUser = null;
 <div class="section" style="border-left-color:var(--c-hyp);border-bottom:none">
   <div class="section-body">
     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px">
-      <span class="section-label">💡 Hypothesen</span>
+      <span class="section-label">💡 Hypothesen <span id="hyp-count"></span></span>
       <button class="btn-ghost" onclick="window.hyp_openNewHyp()">+ Neue Hypothese</button>
     </div>
     <div id="hyp-list"></div>
@@ -16431,6 +16431,8 @@ function render(){
 function renderUI(){
   const container = document.getElementById('hyp-list-cards');
   if(!container) return;
+  const titel = document.getElementById('hyp-count');
+  if(titel) titel.textContent = hypothesen.length ? `(${hypothesen.length})` : '';
   if(!hypothesen.length){
     container.innerHTML=`<div style="font-size:11px;color:var(--muted);font-style:italic;padding:8px 0">
       Noch keine Hypothesen. Formuliere deine erste These!</div>`;
@@ -16599,6 +16601,24 @@ async function deleteHyp(id){
   }
 }
 
+// Anlegen aus der Schnellnotiz heraus
+async function createHyp(text, erstelltAm, notizId){
+  try {
+    if(!dbLoaded) await loadFromDb();
+    const { data, error } = await window.sb
+      .from('hypothesen')
+      .insert({ user_id: window.sbUser.id, text, status:'aktiv', erstellt_am: erstelltAm, quelle_notiz_id: notizId || null })
+      .select()
+      .single();
+    if(error) throw error;
+    hypothesen.unshift({ id:data.id, text:data.text, status:data.status, erstellt:(data.erstellt_am||nowISO()).slice(0,10), log:[] });
+    renderUI();
+    showToast('💡 Hypothese angelegt ✓');
+  } catch(err) {
+    showToast('Fehler: ' + err.message);
+  }
+}
+
 // ── UPDATE ────────────────────────────────
 function openUpdate(id){
   const h = hypothesen.find(x=>x.id===id);
@@ -16678,6 +16698,7 @@ async function confirmUpdate(){
   window.hyp_open = id => { expandedIds.add(id); renderUI(); document.getElementById('hyp-card-'+id)?.scrollIntoView({block:'start'}); };
   window.hyp_confirmUpdate = confirmUpdate;
   window.hyp_openNewHyp = openNewHyp;
+  window.hyp_create = createHyp;
   window.hyp_render = render;
   window.hyp_saveHyp = saveHyp;
   window.hyp_render = render;
@@ -17211,6 +17232,13 @@ async function save(){
   const wasEditingId = editingId;
   editingId = null;
   closeModal('notes-m-capture');
+  // Hypothesen liegen nur in der Hypothesen-Liste, nicht als Notiz.
+  // Aus einer bestehenden Notiz heraus bleibt die Notiz erhalten und wird verknuepft.
+  if(cat === 'hyp'){
+    const alt = wasEditingId ? notes.find(x=>x.id===wasEditingId) : null;
+    await window.hyp_create(text, timestampFromTime(time, alt?.erfasst_am), wasEditingId);
+    return;
+  }
   const c = CATS[cat];
   showToast(`${c.icon} ${c.label} ${time} ✓`);
 
@@ -17272,12 +17300,11 @@ function setFilter(f){
 function renderFilters(){
   const el = document.getElementById('notes-filter-row');
   if(!el) return;
-  const counts = {all: notes.length, beob:0, hyp:0, frage:0};
+  const counts = {all: notes.length, beob:0, frage:0};
   notes.forEach(n=>{ if(counts[n.cat]!=null) counts[n.cat]++; });
   const items = [
     {f:'all',   label:'Alle'},
     {f:'beob',  label:'👁 Beobachtungen'},
-    {f:'hyp',   label:'💡 Hypothesen'},
     {f:'frage', label:'❓ Fragen'},
   ];
   el.innerHTML = items.map(it=>
