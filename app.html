@@ -11166,7 +11166,6 @@ function renderMerkmaleTag(){
   const ids = [];
   Object.values(mealEntries).forEach(list => (list||[]).forEach(e => e.itemId && ids.push(e.itemId)));
   (spontanEntries||[]).forEach(sp => (sp.items||[]).forEach(i => i.itemId && ids.push(i.itemId)));
-  if(!ids.length){ el.innerHTML = ''; return; }
   const hits = {};
   // Bei Gerichten die verursachenden Zutaten in Klammern nennen
   function quellen(item, m, depth){
@@ -11187,15 +11186,33 @@ function renderMerkmaleTag(){
       (hits[m] = hits[m] || new Set()).add(label);
     });
   });
-  el.innerHTML = `<div style="display:flex;flex-wrap:wrap;gap:5px;margin:0 0 10px">${MERKMALE.map(m => {
-    const names = hits[m.id] ? [...hits[m.id]] : [];
-    const on = names.length > 0;
-    return `<span title="${escHtml(names.join(', '))}" style="font-size:10px;padding:3px 8px;border-radius:12px;border:1px solid ${on?'var(--gold)':'var(--border)'};background:${on?'color-mix(in srgb,var(--gold) 15%,var(--surface))':'none'};color:${on?'var(--text)':'var(--muted)'};font-family:'JetBrains Mono',monospace">${m.emoji} ${on ? escHtml(names.join(', ')) : 'ohne ' + m.label}</span>`;
-  }).join('')}</div>`;
+  const active = merkmalFilter;
+  const btns = MERKMALE.map(m => {
+    const on = !!hits[m.id];
+    const sel = active === m.id;
+    const style = sel
+      ? 'background:var(--accent);border-color:var(--accent);color:#f5f0e8'
+      : on ? 'background:color-mix(in srgb,var(--gold) 18%,var(--surface));border-color:var(--gold);color:var(--text)'
+           : 'background:none;border-color:var(--border);color:var(--muted);opacity:.55';
+    return `<button onclick="window.ern_setMerkmalFilter('${m.id}')" title="${on?'heute enthalten':'heute nicht enthalten'}" style="font-size:10px;padding:2px 8px;border-radius:12px;border:1px solid;cursor:pointer;font-family:'JetBrains Mono',monospace;${style}">${m.emoji} ${m.label}</button>`;
+  }).join('');
+  let detail = '';
+  if(active){
+    const m = MERKMALE.find(x => x.id === active);
+    const names = hits[active] ? [...hits[active]] : [];
+    detail = `<div style="font-size:10px;color:var(--muted);margin-top:5px;font-family:'JetBrains Mono',monospace">${m.emoji} ${m.label} heute ${names.length ? 'in: <span style="color:var(--text)">' + escHtml(names.join(', ')) + '</span>' : 'nicht enthalten'}. Bibliothek zeigt nur Lebensmittel mit ${m.label}.</div>`;
+  }
+  el.innerHTML = `<div style="margin:0 0 10px"><div style="display:flex;flex-wrap:wrap;gap:5px;align-items:center"><span style="font-size:9px;text-transform:uppercase;letter-spacing:0.12em;color:var(--muted);margin-right:2px">Heute enthalten</span>${btns}</div>${detail}</div>`;
 }
+
 
 // Merkmal-Auswahl im Dialog
 let selectedMerkmale = new Set();
+let merkmalFilter = null; // id des aktiven Merkmal-Filters oder null
+function setMerkmalFilter(id){
+  merkmalFilter = (merkmalFilter === id) ? null : id;
+  renderUI();
+}
 function renderMerkmalBtns(){
   const box = document.getElementById('ern-merkmale-btns');
   if(!box) return;
@@ -11514,11 +11531,12 @@ function renderMeals(){
         ${entries.map(e=>{
           const live = itemById(e.itemId);
           const bw = live?.bewertung || e.bewertung || 'gut';
+          const dim = merkmalFilter && !itemMerkmale(live).includes(merkmalFilter) ? 'opacity:.3;' : '';
           // Is this a Gericht? Render header + indented zutaten
           if(live?.type==='gericht' && live.zutaten?.length){
             const zutatItems = live.zutaten.map(z => itemById(typeof z==='string'?z:z.id)).filter(Boolean);
             const zutatRows = zutatItems.map(z=>`<button class="chip" style="font-size:10px;opacity:0.8;background:${BW_COLOR[z.bewertung||'gut']};border-color:${BW_BORDER[z.bewertung||'gut']}">${escHtml(z.name)}</button>`).join('');
-            return `<div style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:2px">
+            return `<div style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:2px;${dim}">
               <button class="chip" style="background:${BW_COLOR[bw]};border-color:${BW_BORDER[bw]};border-left:3px solid var(--c-ern)"
                 data-meal="${m.id}" data-entry="${e.id}" data-name="${escHtml(e.name)}">
                 🍽 ${escHtml(e.name)}${merkmalBadges(live)}${e.menge?` <span style="font-size:10px;opacity:0.7">${escHtml(e.menge)}</span>`:''}
@@ -11527,7 +11545,7 @@ function renderMeals(){
               ${zutatRows}
             </div>`;
           }
-          return `<button class="chip" style="background:${BW_COLOR[bw]};border-color:${BW_BORDER[bw]}"
+          return `<button class="chip" style="${dim}background:${BW_COLOR[bw]};border-color:${BW_BORDER[bw]}"
             data-meal="${m.id}" data-entry="${e.id}" data-name="${escHtml(e.name)}">
             ${escHtml(e.name)}${merkmalBadges(live)}${e.menge?` <span style="font-size:10px;opacity:0.7">${escHtml(e.menge)}</span>`:''}
             <button class="me-del" onclick="event.stopPropagation();window.ern_deleteEntry('${m.id}','${e.id}')">✕</button>
@@ -11581,7 +11599,8 @@ function renderBibliothek(){
   const baseList = (typeof window.ern_getFilteredBibliotheksItems === 'function')
     ? window.ern_getFilteredBibliotheksItems()
     : bibliothek;
-  const filtered = q ? baseList.filter(it => it.name.toLowerCase().includes(q)) : baseList;
+  const mfList = merkmalFilter ? baseList.filter(it => itemMerkmale(it).includes(merkmalFilter)) : baseList;
+  const filtered = q ? mfList.filter(it => it.name.toLowerCase().includes(q)) : mfList;
   const noHit = q && filtered.length===0;
   container.innerHTML = filtered.map(item=>{
     if(delMode){
@@ -12151,6 +12170,7 @@ window.ern_lpEntryAction=function(el){if(typeof openMoveModal==='function')openM
   window.ern_toggleSpItem = toggleSpItem;
   window.ern_toggleZutat = toggleZutat;
   window.ern_toggleMerkmal = toggleMerkmal;
+  window.ern_setMerkmalFilter = setMerkmalFilter;
   window.ern_confirmAdd = confirmAdd;
   window.ern_cycleBewertung = cycleBewertung;
   window.ern_openNewItem = openNewItem;
@@ -12161,6 +12181,7 @@ window.ern_lpEntryAction=function(el){if(typeof openMoveModal==='function')openM
   window.ern_render = render;
   window.ern_toggleZutat = toggleZutat;
   window.ern_toggleMerkmal = toggleMerkmal;
+  window.ern_setMerkmalFilter = setMerkmalFilter;
   window.ern_setZutatWert = setZutatWert;
   window.ern_setZutatEinheit = setZutatEinheit;
   window.ern_saveItem = saveItem;
