@@ -10165,7 +10165,7 @@ async function loadStammdaten(){
       tags: (s.get_sorte_tag || []).map(st => st.tag_id)
     }));
     // Alphabetisch sortieren (stabil — kein Verschieben mehr durch DB-Sortierung)
-    getraenke.sort((a,b) => a.name.localeCompare(b.name, 'de'));
+    getraenke.sort((a,b) => a.name.localeCompare(b.name, 'de') || a.ml - b.ml);
     stammdatenLoaded = true;
   } catch(err) {
     console.error('Get-Stammdaten-Lade-Fehler:', err);
