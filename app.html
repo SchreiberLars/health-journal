@@ -1339,7 +1339,6 @@ window.sbUser = null;
 
 <!-- ── EXPORT/IMPORT BAR ── -->
 <div class="export-bar" id="export-bar" style="display:none">
-  <button class="export-btn" onclick="importData()">📥 Import</button>
   <button class="export-btn primary" onclick="exportData()">📤 Alles exportieren</button>
 </div>
 
@@ -1443,19 +1442,6 @@ window.sbUser = null;
   </div>
 </div>
 
-<!-- IMPORT MODAL -->
-<div class="modal-overlay" id="m-import">
-  <div class="modal-sheet">
-    <div class="mt">JSON Import</div>
-    <div class="mt-sub">Füge einen zuvor exportierten JSON ein</div>
-    <textarea class="comment-textarea" id="import-text" style="height:160px;margin-top:0"
-      placeholder='{"datum":"2026-04-07","medikamente":[...],...}'></textarea>
-    <div class="mbr">
-      <button class="bs" onclick="closeModal('m-import')">Abbrechen</button>
-      <button class="bp" onclick="confirmImport()">Importieren</button>
-    </div>
-  </div>
-</div>
 
 <!-- Notes Floating Action Button (visible on all tabs) -->
 <button class="note-fab" id="note-fab" onclick="window.notes_openCapture()" title="Notiz erfassen">📝</button>
@@ -3115,6 +3101,47 @@ window.verlauf_toggleCohort = function(id){
   renderVerlauf();
 };
 
+// ═══════════════════════════════════════════
+// UPDATE-HINWEIS: neue Version auf dem Server erkennen
+// Vergleicht den eigenen Script-Code mit dem auf dem Server. Erst ein
+// HEAD-Request (ETag), nur bei Aenderung wird die Seite geladen.
+// ═══════════════════════════════════════════
+(function(){
+  const SRC = location.pathname;
+  let lastTag = null, shown = false;
+  function sig(text){ let h = 0; for(let i=0;i<text.length;i++){ h = (h*31 + text.charCodeAt(i)) | 0; } return text.length + ':' + h; }
+  function inlineCode(doc){ return [...doc.scripts].filter(x => !x.src).map(x => x.textContent).join('\n'); }
+  const localSig = sig(inlineCode(document));
+  function showBanner(){
+    if(shown) return; shown = true;
+    const b = document.createElement('button');
+    b.id = 'update-banner';
+    b.textContent = '🔄 Neue Version verfügbar, tippen zum Aktualisieren';
+    b.style.cssText = 'position:fixed;top:calc(8px + var(--safe-top));left:50%;transform:translateX(-50%);z-index:100000;'
+      + 'background:var(--accent);color:#f5f0e8;border:none;border-radius:20px;padding:9px 16px;'
+      + "font-family:'JetBrains Mono',monospace;font-size:11px;box-shadow:0 4px 16px rgba(0,0,0,.25);cursor:pointer";
+    b.onclick = () => location.replace(SRC + '?v=' + Date.now());
+    document.body.appendChild(b);
+  }
+  async function check(){
+    if(shown || !/^https?:$/.test(location.protocol)) return;
+    try {
+      const h = await fetch(SRC, { method: 'HEAD', cache: 'no-store' });
+      const tag = h.headers.get('etag') || h.headers.get('last-modified');
+      if(tag && tag === lastTag) return;
+      lastTag = tag;
+      const r = await fetch(SRC, { cache: 'no-store' });
+      if(!r.ok) return;
+      const doc = new DOMParser().parseFromString(await r.text(), 'text/html');
+      if(sig(inlineCode(doc)) !== localSig) showBanner();
+    } catch(e) { /* offline: spaeter erneut */ }
+  }
+  window.checkForUpdate = check;
+  setTimeout(check, 5000);
+  setInterval(check, 30 * 60 * 1000);
+  document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'visible') check(); });
+})();
+
 function toggleExport(){
   const bar=document.getElementById('export-bar');
   if(bar) bar.style.display=bar.style.display==='none'?'flex':'none';
@@ -3168,13 +3195,6 @@ async function exportData(){
   setTimeout(() => URL.revokeObjectURL(url), 5000);
   const nf = data.fehler ? Object.keys(data.fehler).length : 0;
   showToast(`Export fertig: ${rows} Zeilen` + (nf ? `, ${nf} Tabellen mit Fehler` : '') + ' ✓', 4000);
-}
-function importData(){openModal('m-import');document.getElementById('import-text').value='';}
-function confirmImport(){
-  const text=document.getElementById('import-text').value.trim();
-  if(!text){showToast('Kein JSON eingegeben');return;}
-  try{JSON.parse(text);showToast('Import OK ✓');closeModal('m-import');}
-  catch(e){showToast('Ungültiges JSON');}
 }
 
 
