@@ -3164,6 +3164,31 @@ window.verlauf_toggleCohort = function(id){
   document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'visible') check(); });
 })();
 
+// Rueckkehr in die App: Listen und Tageseintraege neu laden, damit ausserhalb
+// angelegte Getraenke, Lebensmittel und Supplements ohne Neustart erscheinen.
+(function() {
+  const MIN_WEG_MS = 5000;
+  let wegSeit = 0, laeuft = false;
+  async function refresh(){
+    if(laeuft || !window.sbUser || !window.sb) return;
+    // Nie in eine offene Eingabe hinein neu zeichnen
+    if(document.querySelector('.modal-overlay.open') || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName||'')) return;
+    laeuft = true;
+    try {
+      // Erst Verbindung pruefen: ein fehlgeschlagenes Laden wuerde die Tagesansicht leeren
+      const { error } = await window.sb.from('get_sorten').select('id').limit(1);
+      if(error) return;
+      for(const m of ['phase','get','supp','ern']) if(typeof window[m+'_reload'] === 'function') await window[m+'_reload']();
+    } catch(e) { console.warn('Refresh:', e.message); }
+    finally { laeuft = false; }
+  }
+  window.refreshOnReturn = refresh;
+  document.addEventListener('visibilitychange', () => {
+    if(document.visibilityState !== 'visible'){ wegSeit = Date.now(); return; }
+    if(wegSeit && Date.now() - wegSeit > MIN_WEG_MS) refresh();
+  });
+})();
+
 function toggleExport(){
   const bar=document.getElementById('export-bar');
   if(bar) bar.style.display=bar.style.display==='none'?'flex':'none';
@@ -6578,6 +6603,7 @@ window.supp_lpAction=function(btn){setTimeout(function(){if(window._lpFired!==un
   window.supp_toggleComment = toggleComment;
   window.supp_toggleStk = toggleStk;
   window.supp_cancelDose = cancelDose;
+  window.supp_reload = () => { suppListLoaded = false; return loadFromDb(); };
   window.supp_confirmDose = confirmDose;
   window.supp_render = render;
   window.supp_saveEdit = saveEdit;
@@ -10912,6 +10938,7 @@ window.get_lpAction=function(btn){setTimeout(function(){if(window._lpFired!==und
   window.get_cycleBewertung = cycleBewertung;
   window.get_openNewGetraenk = openNewGetraenk;
   // Heute getrunkene Sorten mit Merkmalen (nur lesend, fuer die Ernaehrung)
+  window.get_reload = () => { stammdatenLoaded = false; return loadFromDb(); };
   window.get_tagesQuellen = () => entries.map(e=>getraenke.find(x=>x.id===e.getraenkId)).filter(Boolean).map(g=>({name:g.name,quellen:[{id:g.id,name:g.name,merkmale:g.merkmale||[]}]}));
   window.get_heuteMerkmale = () => entries.map(e=>getraenke.find(x=>x.id===e.getraenkId)).filter(Boolean).map(g=>({name:g.name,merkmale:g.merkmale||[]}));
   window.get_openTagMgr = openTagMgr;
@@ -12246,6 +12273,7 @@ window.ern_lpEntryAction=function(el){if(typeof openMoveModal==='function')openM
   window.ern_onEinheitChange = onEinheitChange;
   window.ern_quickAdd = quickAdd;
   window.ern_tagesQuellen = tagesQuellen;
+  window.ern_reload = () => { bibliLoaded = false; return loadFromDb(); };
   window.ern_saveComment = saveComment;
   window.ern_toggleComment = toggleComment;
   window.ern_toggleMeal = toggleMeal;
@@ -17109,6 +17137,7 @@ async function auswerten(hypId){
 
 // Exports
   window.phase_render = render;
+  window.phase_reload = async () => { await loadFromDb(); renderCard(); };
   window.phase_renderCard = renderCard;
   window.phase_warnung = warnung;
   window.phase_htmlFor = htmlFor;
