@@ -3380,6 +3380,13 @@ function injectModules() {
     <input class="mi" id="supp-m-dose-val" type="number" min="0" step="any" placeholder="Andere Dosis...">
     <label class="ml" style="margin-top:14px">Verschieben in</label>
     <div class="dq" id="supp-m-dose-stacks"></div>
+    <div id="supp-m-dose-scope" style="display:none;margin-top:8px">
+      <label class="ml">Gilt</label>
+      <div class="dq">
+        <button class="db sel" data-scope="heute" onclick="window.supp_pickScope('heute',this)">Nur heute</button>
+        <button class="db" data-scope="dauerhaft" onclick="window.supp_pickScope('dauerhaft',this)">Dauerhaft</button>
+      </div>
+    </div>
     <div class="mbr">
       <button class="bs" onclick="window.supp_cancelDose()">Abwählen</button>
       <button class="bp" onclick="window.supp_confirmDose()">Übernehmen</button>
@@ -3387,6 +3394,19 @@ function injectModules() {
   </div>
 </div>
 
+
+<div class="modal-overlay" id="supp-m-andere">
+  <div class="modal-sheet">
+    <div class="mt" id="supp-m-andere-title">Anderes Supplement</div>
+    <div style="font-size:10px;color:var(--muted);margin-bottom:12px">
+      Antippen = heute in diesem Block genommen. Dein Plan bleibt unverändert.
+    </div>
+    <div class="chip-row" id="supp-m-andere-list"></div>
+    <div class="mbr">
+      <button class="bs" onclick="closeModal('supp-m-andere')">Schließen</button>
+    </div>
+  </div>
+</div>
 
 <div class="modal-overlay" id="supp-m-new">
   <div class="modal-sheet">
@@ -5739,7 +5759,11 @@ function setTaken(sid,stk,val,od=null,einnahmeId=null){
   const existingId=takenMap[k]?.einnahmeId||null;
   takenMap[k]={taken:true,overrideDose:od!==null?od:existingOd,einnahmeId:einnahmeId||existingId};
 }
-function stackSupps(stk){return suppList.filter(s=>s.stacks.includes(stk))}
+// Geplant = laut Stammdaten in diesem Block
+function plannedSupps(stk){return suppList.filter(s=>s.stacks.includes(stk))}
+// Einmalig = heute in diesem Block genommen, aber nicht dafuer geplant
+function extraSupps(stk){return suppList.filter(s=>!s.stacks.includes(stk)&&isTaken(s.id,stk))}
+function stackSupps(stk){return plannedSupps(stk).concat(extraSupps(stk))}
 function takenCount(stk){return stackSupps(stk).filter(s=>isTaken(s.id,stk)).length}
 
 // ── DB HELPERS ────────────────────────────
@@ -5837,7 +5861,7 @@ function renderUI(){
 }
 
 function renderStack(stk){
-  const supps=stackSupps(stk.id);
+  const supps=delMode?plannedSupps(stk.id):stackSupps(stk.id);
   const tc=takenCount(stk.id), total=supps.length;
   const isOpen=openStacks[stk.id];
   let bc='',bt='—';
@@ -5881,6 +5905,8 @@ function renderStack(stk){
     </div>`;
     // Wenn Intervall + nicht faellig + nicht genommen: dezent ausgrauen
     const dimStyle = (!taken && !isDueToday) ? 'opacity:0.5;' : '';
+    const isExtra = !s.stacks.includes(stk.id);
+    if(isExtra) intervallInfo += `<span style="color:var(--muted);font-size:9px;margin-left:4px;font-style:italic">einmalig</span>`;
     return `<button class="chip${taken?' taken':''}${changed?' dose-changed':''}"
       data-sid="${s.id}" data-stk="${stk.id}"
       style="${dimStyle}"
@@ -5888,7 +5914,7 @@ function renderStack(stk){
       ${taken?'<span class="ck">✓</span>':''} ${s.name} <span class="chip-dose">${ds}</span>${intervallInfo}${taken?'<span class="chip-hint">⋯</span>':''}${changed?'<span style="color:var(--accent);font-size:9px"> ✎</span>':''}
     </button>`;
   }).join('');
-  const addBtn=delMode?'':`<button class="chip chip-add" onclick="window.supp_openNew('${stk.id}')">+</button>`;
+  const addBtn=delMode?'':`<button class="chip chip-add" onclick="window.supp_openAndere('${stk.id}')" title="Anderes Supplement heute hier nehmen">+ Anderes</button><button class="chip chip-add" onclick="window.supp_openNew('${stk.id}')" title="Neues Supplement anlegen">+ Neu</button>`;
   const hasComment=!!(comments[stk.id]&&comments[stk.id].trim());
   const commentIsOpen=!!commentOpen[stk.id];
   return `<div class="stack-card">
@@ -6151,7 +6177,9 @@ async function delSupp(sid,stk){
 function openDoseModal(sid,stk){
   const s=suppList.find(x=>x.id===sid);
   if(!s)return;
-  doseCtx={sid,stk,s,targetStack:stk};
+  doseCtx={sid,stk,s,targetStack:stk,scope:'heute'};
+  const scopeEl=document.getElementById('supp-m-dose-scope');
+  if(scopeEl){scopeEl.style.display='none';scopeEl.querySelectorAll('.db').forEach(b=>b.classList.toggle('sel',b.dataset.scope==='heute'));}
   document.getElementById('supp-m-dose-title').textContent=`✎ ${s.name} — Dosis heute`;
   const cur=getODose(sid,stk)??s.dose;
   document.getElementById('supp-m-dose-val').value=cur||'';
@@ -6170,6 +6198,14 @@ function pickStack(stk,btn){
   doseCtx.targetStack = stk;
   btn.closest('.dq').querySelectorAll('.db').forEach(b=>b.classList.remove('sel'));
   btn.classList.add('sel');
+  const scopeEl=document.getElementById('supp-m-dose-scope');
+  if(scopeEl) scopeEl.style.display = (stk!==doseCtx.stk) ? 'block' : 'none';
+}
+function pickScope(scope,btn){
+  if(!doseCtx) return;
+  doseCtx.scope = scope;
+  btn.closest('.dq').querySelectorAll('.db').forEach(b=>b.classList.remove('sel'));
+  btn.classList.add('sel');
 }
 function pickDose(v,btn){
   document.getElementById('supp-m-dose-val').value=v;
@@ -6181,10 +6217,11 @@ async function confirmDose(){
   const {sid,stk,s}=doseCtx;
   const targetStack = doseCtx.targetStack || stk;
   const moved = (targetStack !== stk);
+  const permanent = moved && doseCtx.scope === 'dauerhaft';
   const d=parseFloat(document.getElementById('supp-m-dose-val').value)||null;
   
-  // Stack-Move: Supplement-Stammdaten anpassen
-  if(moved){
+  // Dauerhaft verschieben: Supplement-Stammdaten anpassen. Nur heute: Plan bleibt.
+  if(permanent){
     // alten Stack raus, neuen rein (idempotent)
     s.stacks = s.stacks.filter(x => x !== stk);
     if(!s.stacks.includes(targetStack)) s.stacks.push(targetStack);
@@ -6198,7 +6235,7 @@ async function confirmDose(){
   closeModal('supp-m-dose');doseCtx=null;
   if(moved){
     const targetLabel = STACKS.find(x=>x.id===targetStack)?.label || targetStack;
-    showToast(`${s.name} → ${targetLabel} ✓`);
+    showToast(`${s.name} → ${targetLabel}${permanent?' (dauerhaft)':' (nur heute)'} ✓`);
   } else {
     showToast(`${s.name}${d?` · ${d}${s.unit}`:''} ✓`);
   }
@@ -6206,12 +6243,12 @@ async function confirmDose(){
   if(!window.sbUser) return;
   const iso = getActiveISO();
   try {
-    // Bei Move: alten Einnahme-Eintrag loeschen + Stammdaten-stacks updaten
-    if(moved){
-      if(oldEinnahmeId){
-        await window.sb.from('supp_einnahmen').delete()
-          .eq('id', oldEinnahmeId).eq('user_id', window.sbUser.id);
-      }
+    // Bei Move: alten Einnahme-Eintrag loeschen, bei dauerhaft auch Stammdaten-stacks updaten
+    if(moved && oldEinnahmeId){
+      await window.sb.from('supp_einnahmen').delete()
+        .eq('id', oldEinnahmeId).eq('user_id', window.sbUser.id);
+    }
+    if(permanent){
       const { error: e1 } = await window.sb.from('supplements')
         .update({ stacks: s.stacks })
         .eq('id', sid).eq('user_id', window.sbUser.id);
@@ -6258,6 +6295,30 @@ async function cancelDose(){
       showToast('DB-Fehler: ' + err.message);
     }
   }
+}
+
+// ── ANDERES SUPPLEMENT (einmalig in diesem Block) ──
+let andereStk = null;
+function openAndere(stk){
+  andereStk = stk;
+  const label = STACKS.find(x=>x.id===stk)?.label || stk;
+  document.getElementById('supp-m-andere-title').textContent = `Anderes Supplement: ${label}`;
+  const cands = suppList.filter(s=>!s.stacks.includes(stk) && !isTaken(s.id,stk));
+  document.getElementById('supp-m-andere-list').innerHTML = cands.length
+    ? cands.map(s=>{
+        const ds = s.dose ? `${s.dose}${s.unit}` : s.unit;
+        const plan = s.stacks.map(x=>(STACKS.find(y=>y.id===x)?.label||x).split(' ')[0]).join('');
+        return `<button class="chip" onclick="window.supp_takeAndere('${s.id}')">${escHtml(s.name)} <span class="chip-dose">${ds}</span>${plan?`<span style="font-size:9px;margin-left:4px">${plan}</span>`:''}</button>`;
+      }).join('')
+    : '<div style="font-size:11px;color:var(--muted)">Alle Supplements sind hier schon geplant oder genommen.</div>';
+  openModal('supp-m-andere');
+}
+async function takeAndere(sid){
+  if(!andereStk) return;
+  const stk = andereStk;
+  closeModal('supp-m-andere');
+  openStacks[stk] = true;
+  await tapChip(sid, stk);
 }
 
 // ── NEW SUPP MODAL ────────────────────────
@@ -6413,6 +6474,9 @@ window.supp_lpAction=function(btn){setTimeout(function(){if(window._lpFired!==un
   window.supp_openNew = openNew;
   window.supp_pickDose = pickDose;
   window.supp_pickStack = pickStack;
+  window.supp_pickScope = pickScope;
+  window.supp_openAndere = openAndere;
+  window.supp_takeAndere = takeAndere;
   window.supp_pickEdit = pickEdit;
   window.supp_pickNew = pickNew;
   window.supp_saveComment = saveComment;
