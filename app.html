@@ -10306,7 +10306,7 @@ async function loadFromDb(){
     const dayEnd   = iso + 'T23:59:59';
     const { data: eRows, error: e1 } = await window.sb
       .from('get_eintraege')
-      .select('id, sorte_id, erfasst_am, menge_ml, kommentar')
+      .select('id, sorte_id, erfasst_am, menge_ml, kommentar, get_sorten(name, bewertung)')
       .eq('user_id', window.sbUser.id)
       .gte('erfasst_am', dayStart)
       .lte('erfasst_am', dayEnd)
@@ -10317,9 +10317,10 @@ async function loadFromDb(){
       return {
         id: r.id,
         getraenkId: r.sorte_id,
-        name: g?.name || '?',
+        // Ausgeblendete Sorten fehlen in getraenke, daher Name aus dem Join
+        name: g?.name || r.get_sorten?.name || '?',
         tags: g?.tags || [],
-        bewertung: g?.bewertung || 'gut',
+        bewertung: g?.bewertung || r.get_sorten?.bewertung || 'gut',
         ml: r.menge_ml,
         time: timeFromTimestamp(r.erfasst_am),
         kommentar: r.kommentar || ''
