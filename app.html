@@ -3426,7 +3426,7 @@ function injectModules() {
   document.getElementById('supp-content').innerHTML = `<div class="form-section">
   <div class="section-row">
     <div class="section-title">Supplements</div>
-    <button class="btn-del" id="supp-btn-del" onclick="window.supp_toggleDelMode()">🗑 Löschen</button>
+    <button class="btn-edit-mode" id="supp-btn-edit" onclick="window.supp_toggleEditMode()">✎ Bearbeiten</button>
   </div>
   <div id="supp-stacks"></div>
 </div>
@@ -3489,7 +3489,7 @@ function injectModules() {
     <label class="ml">Standard-Dosis</label>
     <div class="dq" id="supp-m-new-quick"></div>
     <input class="mi" id="supp-m-new-dose" type="number" min="0" step="any" placeholder="Dosis...">
-    <label class="ml">Stack(s)</label>
+    <label class="ml">Feste Tageszeit (keine = bei Bedarf über "+ Anderes")</label>
     <div class="stk-sel" id="supp-m-new-stacks">
       <button class="stk-btn" data-s="morgen" onclick="this.classList.toggle('sel')">🌅 Morgen</button>
       <button class="stk-btn" data-s="mittag" onclick="this.classList.toggle('sel')">☀️ Mittag</button>
@@ -3523,7 +3523,7 @@ function injectModules() {
     <div class="dq" id="supp-m-edit-quick"></div>
     <input class="mi" id="supp-m-edit-dose" type="number" min="0" step="any" placeholder="Dosis...">
 
-    <label class="ml">Stack(s)</label>
+    <label class="ml">Feste Tageszeit (keine = bei Bedarf über "+ Anderes")</label>
     <div class="stk-sel" id="supp-m-edit-stacks">
       <button class="stk-btn" data-s="morgen" onclick="this.classList.toggle('sel')">🌅 Morgen</button>
       <button class="stk-btn" data-s="mittag" onclick="this.classList.toggle('sel')">☀️ Mittag</button>
@@ -5833,7 +5833,7 @@ let suppList = []; // wird aus DB geladen
 // takenMap: { 'suppId__stackId': { taken:bool, overrideDose:number|null, einnahmeId:uuid|null } }
 let takenMap = {};
 let doseMemory = {};
-let delMode = false;
+let editMode = false;
 let openStacks = {morgen:true,mittag:false,abend:false,schlaf:false};
 
 // comments: { stackId: string }
@@ -5846,6 +5846,9 @@ let lpTimer = null, lpFired = false;
 function isTaken(sid,stk){return takenMap[sid+'__'+stk]?.taken===true}
 function getODose(sid,stk){return takenMap[sid+'__'+stk]?.overrideDose??null}
 function getEinnahmeId(sid,stk){return takenMap[sid+'__'+stk]?.einnahmeId||null}
+// Heute ueber "+ Anderes" dazugekommen. Bleibt sichtbar, auch wenn abgewaehlt.
+const extras = new Set();
+function extraKey(sid,stk){ return getActiveISO()+'|'+sid+'|'+stk; }
 function setTaken(sid,stk,val,od=null,einnahmeId=null){
   const k=sid+'__'+stk;
   if(!val){
@@ -5858,8 +5861,8 @@ function setTaken(sid,stk,val,od=null,einnahmeId=null){
 }
 // Geplant = laut Stammdaten in diesem Block
 function plannedSupps(stk){return suppList.filter(s=>s.stacks.includes(stk))}
-// Einmalig = heute in diesem Block genommen, aber nicht dafuer geplant
-function extraSupps(stk){return suppList.filter(s=>!s.stacks.includes(stk)&&isTaken(s.id,stk))}
+// Einmalig = heute in diesem Block dazugekommen, aber nicht dafuer geplant
+function extraSupps(stk){return suppList.filter(s=>!s.stacks.includes(stk)&&(isTaken(s.id,stk)||extras.has(extraKey(s.id,stk))))}
 function stackSupps(stk){return plannedSupps(stk).concat(extraSupps(stk))}
 function takenCount(stk){return stackSupps(stk).filter(s=>isTaken(s.id,stk)).length}
 
@@ -5944,7 +5947,7 @@ function render(){
 }
 
 function renderUI(){
-  document.getElementById('supp-stacks').innerHTML=STACKS.map(renderStack).join('');
+  document.getElementById('supp-stacks').innerHTML=STACKS.map(renderStack).join('')+renderOhneZeit();
   // Anker-Indikator: alle 4 Stacks
   // "Erfasst" = mindestens ein Supplement in dem Stack heute "taken"
   if(typeof setAnkerStatus === 'function'){
@@ -5957,8 +5960,26 @@ function renderUI(){
   }
 }
 
+// Zeile im Bearbeiten-Modus: Tippen auf Name oder Stift oeffnet den Dialog
+function editChip(s, stk, info){
+  const ds = s.dose ? `${s.dose}${s.unit}` : s.unit;
+  return `<div class="chip" style="cursor:default;flex-direction:row;align-items:center;justify-content:space-between;gap:10px">
+      <div style="flex:1;display:flex;align-items:center;gap:5px;cursor:pointer" onclick="window.supp_openEdit('${s.id}')">${escHtml(s.name)} <span class="chip-dose">${ds}</span>${info||''}</div>
+      <div style="display:flex;gap:8px;flex-shrink:0">
+        <button class="chip-edit-btn" title="Bearbeiten" onclick="window.supp_openEdit('${s.id}')">✎</button>
+        <button class="chip-del-btn" title="Aus diesem Block entfernen" onclick="window.supp_delSupp('${s.id}','${stk}')">✕</button>
+      </div>
+    </div>`;
+}
+// Nur im Bearbeiten-Modus: Supplements ohne feste Tageszeit
+function renderOhneZeit(){
+  const list = editMode ? suppList.filter(s => !s.stacks.length) : [];
+  if(!list.length) return '';
+  return `<div class="stack-card"><div class="stack-header" style="cursor:default"><span class="stack-label">Ohne feste Tageszeit</span></div>
+    <div class="stack-body"><div class="chip-row">${list.map(s => editChip(s, '', '')).join('')}</div></div></div>`;
+}
 function renderStack(stk){
-  const supps=delMode?plannedSupps(stk.id):stackSupps(stk.id);
+  const supps=stackSupps(stk.id);
   const tc=takenCount(stk.id), total=supps.length;
   const isOpen=openStacks[stk.id];
   let bc='',bt='—';
@@ -5993,17 +6014,11 @@ function renderStack(stk){
         intervallInfo = `<span style="color:var(--accent3);font-size:9px;margin-left:4px">alle ${s.intervallTage}T</span>`;
       }
     }
-    if(delMode) return `<div class="chip del" style="flex-direction:row;align-items:center;justify-content:space-between;gap:6px">
-      <div style="flex:1;display:flex;align-items:center;gap:5px">${s.name} <span class="chip-dose">${ds}</span>${intervallInfo}</div>
-      <div style="display:flex;gap:4px;flex-shrink:0">
-        <button class="chip-edit-btn" onclick="window.supp_openEdit('${s.id}')">✎</button>
-        <button class="chip-del-btn" onclick="window.supp_delSupp('${s.id}','${stk.id}')">✕</button>
-      </div>
-    </div>`;
-    // Wenn Intervall + nicht faellig + nicht genommen: dezent ausgrauen
-    const dimStyle = (!taken && !isDueToday) ? 'opacity:0.5;' : '';
     const isExtra = !s.stacks.includes(stk.id);
     if(isExtra) intervallInfo += `<span style="color:var(--muted);font-size:9px;margin-left:4px;font-style:italic">einmalig</span>`;
+    if(editMode) return editChip(s, stk.id, intervallInfo);
+    // Wenn Intervall + nicht faellig + nicht genommen: dezent ausgrauen
+    const dimStyle = (!taken && !isDueToday) ? 'opacity:0.5;' : '';
     return `<button class="chip${taken?' taken':''}${changed?' dose-changed':''}"
       data-sid="${s.id}" data-stk="${stk.id}"
       style="${dimStyle}"
@@ -6012,7 +6027,7 @@ function renderStack(stk){
     </button>`;
   }).join('');
   // Feste Knoepfe oben im Block (verrutschen nicht mit den Chips)
-  const addBtn=delMode?'':`<button class="btn-alle" onclick="window.supp_openAndere('${stk.id}')" title="Andere Supplements heute hier nehmen">+ Anderes</button><button class="btn-alle" onclick="window.supp_openNew('${stk.id}')" title="Neues Supplement anlegen">+ Neu</button>`;
+  const addBtn=editMode?'':`<button class="btn-alle" onclick="window.supp_openAndere('${stk.id}')" title="Andere Supplements heute hier nehmen">+ Anderes</button><button class="btn-alle" onclick="window.supp_openNew('${stk.id}')" title="Neues Supplement anlegen">+ Neu</button>`;
   const hasComment=!!(comments[stk.id]&&comments[stk.id].trim());
   const commentIsOpen=!!commentOpen[stk.id];
   return `<div class="stack-card">
@@ -6028,7 +6043,7 @@ function renderStack(stk){
     </div>
     ${isOpen?`<div class="stack-body">
       <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
-        ${total>0?`<button class="btn-alle${allTaken?' all-taken':''}" onclick="window.supp_toggleAll('${stk.id}')">${allTaken?'✓ Alle genommen':'◎ Alle markieren'}</button>`:''}
+        ${total>0&&!editMode?`<button class="btn-alle${allTaken?' all-taken':''}" onclick="window.supp_toggleAll('${stk.id}')">${allTaken?'✓ Alle genommen':'◎ Alle markieren'}</button>`:''}
         ${addBtn}
       </div>
       <div class="chip-row">${chips}</div>
@@ -6118,6 +6133,7 @@ async function tapChip(sid,stk){
   // short tap: toggle taken
   const cur=isTaken(sid,stk);
   const s=suppList.find(x=>x.id===sid);
+  if(s && !s.stacks.includes(stk)) extras.add(extraKey(sid,stk));
   if(cur){
     const einnahmeId = getEinnahmeId(sid,stk);
     setTaken(sid,stk,false);
@@ -6179,6 +6195,7 @@ document.addEventListener('click',e=>{
 async function toggleAll(stk){
   const supps=stackSupps(stk);
   const all=supps.every(s=>isTaken(s.id,stk));
+  supps.forEach(s=>{ if(!s.stacks.includes(stk)) extras.add(extraKey(s.id,stk)); });
   if(!window.sbUser){
     supps.forEach(s=>setTaken(s.id,stk,!all,null));
     showToast(all?'Alle abgewählt':`Alle ${supps.length} ✓`);
@@ -6229,21 +6246,30 @@ async function toggleAll(stk){
   }
 }
 
-// ── DELETE MODE ───────────────────────────
-function toggleDelMode(){
-  delMode=!delMode;
-  const btn=document.getElementById('supp-btn-del');
-  btn.classList.toggle('on',delMode);
-  btn.textContent=delMode?'✓ Fertig':'🗑 Löschen';
-  if(delMode)STACKS.forEach(s=>openStacks[s.id]=true);
+// ── BEARBEITEN-MODUS ───────────────────────
+function toggleEditMode(){
+  editMode=!editMode;
+  const btn=document.getElementById('supp-btn-edit');
+  btn.classList.toggle('on',editMode);
+  btn.textContent=editMode?'✓ Fertig':'✎ Bearbeiten';
+  if(editMode)STACKS.forEach(s=>openStacks[s.id]=true);
   renderUI();
 }
 async function delSupp(sid,stk){
   const s=suppList.find(x=>x.id===sid);
   if(!s)return;
-  s.stacks=s.stacks.filter(x=>x!==stk);
-  const newStacks = [...s.stacks];
+  // Ueber "+ Anderes" dazugekommen: nur aus dem heutigen Block nehmen, Plan bleibt
+  if(stk && !s.stacks.includes(stk)){
+    if(isTaken(sid,stk)) await tapChip(sid,stk);
+    extras.delete(extraKey(sid,stk));
+    showToast(`${s.name} heute entfernt`);
+    renderUI();
+    return;
+  }
+  const newStacks = s.stacks.filter(x=>x!==stk);
   const willDelete = newStacks.length === 0;
+  if(willDelete && !confirm(`"${s.name}" ganz entfernen? Bisherige Einnahmen bleiben gespeichert.`)) return;
+  s.stacks = [...newStacks];
   if(willDelete){
     suppList=suppList.filter(x=>x.id!==sid);
     showToast(`${s.name} entfernt`);
@@ -6330,7 +6356,10 @@ async function confirmDose(){
   
   // Lokal: alten Eintrag entfernen, neuen anlegen
   const oldEinnahmeId = getEinnahmeId(sid,stk);
-  if(moved) delete takenMap[sid+'__'+stk];
+  if(moved){
+    delete takenMap[sid+'__'+stk];
+    extras.delete(extraKey(sid,stk));
+  }
   if(d!=null) doseMemory[sid+'__'+targetStack]=d;
   setTaken(sid,targetStack,true,d);
   closeModal('supp-m-dose');doseCtx=null;
@@ -6467,7 +6496,6 @@ async function saveNew(){
   const dose=parseFloat(document.getElementById('supp-m-new-dose').value)||null;
   const stacks=[...document.querySelectorAll('#supp-m-new-stacks .stk-btn.sel')].map(b=>b.dataset.s);
   if(!name){showToast('Name fehlt');return}
-  if(!stacks.length){showToast('Stack wählen');return}
   const ex=suppList.find(s=>s.name.toLowerCase()===name.toLowerCase());
   if(!window.sbUser){
     if(ex){stacks.forEach(st=>{if(!ex.stacks.includes(st))ex.stacks.push(st)});showToast(`${name} aktualisiert`)}
@@ -6551,7 +6579,6 @@ async function saveEdit(){
   const intervall = intervallRaw ? parseInt(intervallRaw) : null;
   const stacks=[...document.querySelectorAll('#supp-m-edit-stacks .stk-btn.sel')].map(b=>b.dataset.s);
   if(!name){showToast('Name fehlt');return}
-  if(!stacks.length){showToast('Stack wählen');return}
   const sid = editCtx.sid;
   s.name=name;s.unit=unit;s.dose=dose;s.stacks=stacks;s.intervallTage=intervall;
   suppList.sort((a,b)=>a.name.localeCompare(b.name,'de'));
@@ -6608,7 +6635,7 @@ window.supp_lpAction=function(btn){setTimeout(function(){if(window._lpFired!==un
   window.supp_render = render;
   window.supp_saveEdit = saveEdit;
   window.supp_saveNew = saveNew;
-  window.supp_toggleDelMode = toggleDelMode;
+  window.supp_toggleEditMode = toggleEditMode;
   window.supp_updateEditQuick = updateEditQuick;
   window.supp_updateNewQuick = updateNewQuick;
   window.supp_render = render;
