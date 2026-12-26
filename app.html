@@ -12746,11 +12746,14 @@ function renderBadge(anker){
   const cbtn=document.getElementById('schmerz-cbtn-'+anker);
   if(!badge) return;
   const regs=regions.filter(r=>r.groups.includes(anker));
-  const filled=regs.filter(r=>ankerData[anker][r.id]?.val!=null).length;
-  const hasHigh=regs.some(r=>(ankerData[anker][r.id]?.val||0)>=3);
+  // Werte je Region, auch wenn sie pro Seite erfasst sind (Schluessel 'id|L', 'id|R', 'id|B')
+  const werte=r=>[r.id,r.id+'|L',r.id+'|R',r.id+'|B'].map(k=>ankerData[anker][k]?.val).filter(v=>v!=null);
+  const filled=regs.filter(r=>werte(r).length).length;
+  const hasHigh=regs.some(r=>werte(r).some(v=>v>=3));
+  const haken=filled===regs.length?'✓ ':'';
   if(filled===0){badge.textContent='—';badge.className='anker-badge'}
-  else if(hasHigh){badge.textContent=`${filled}/${regs.length}`;badge.className='anker-badge active'}
-  else{badge.textContent=`✓ ${filled}/${regs.length}`;badge.className='anker-badge done'}
+  else if(hasHigh){badge.textContent=`${haken}${filled}/${regs.length}`;badge.className='anker-badge active'}
+  else{badge.textContent=`${haken}${filled}/${regs.length}`;badge.className='anker-badge done'}
   if(cbtn) cbtn.classList.toggle('has-comment',!!ankerComments[anker]);
 }
 
@@ -12847,6 +12850,32 @@ function renderRegions(anker){
     }
     return `<div class="region-row">${renderRow(r,null)}</div>`;
   }).join('');
+  const offen = offeneFelder(anker);
+  if(offen.length) container.innerHTML += `
+    <button class="btn-ghost" style="width:100%;padding:11px;margin-top:10px;font-size:12px" onclick="window.schmerz_restAufNull('${anker}')">Rest auf 0 setzen</button>
+    <div style="font-size:10px;color:var(--muted);margin-top:5px;text-align:center">Alles ohne Wert ist schmerzfrei: ${escHtml(offen.map(f=>f.name+(f.seite==='L'||f.seite==='R'?' '+f.seite:'')).join(', '))}</div>`;
+}
+
+// Felder ohne Wert. Bei Regionen mit Seiten: beide Seiten, wenn getrennt erfasst wird, sonst L+R
+function offeneFelder(anker){
+  const leer = (r,seite) => ankerData[anker][_key(r.id,seite)]?.val == null && !allodynie[anker][_key(r.id,seite)];
+  const out = [];
+  regions.filter(r=>r.groups.includes(anker)).forEach(r=>{
+    let seiten = [null];
+    if(r.hatSeitigkeit){
+      if(!leer(r,'B')) return;
+      seiten = (!leer(r,'L') || !leer(r,'R') || seitMode[anker]?.[r.id] === 'getrennt') ? ['L','R'] : ['B'];
+    }
+    seiten.forEach(seite => { if(leer(r,seite)) out.push({ id:r.id, name:r.name, seite }); });
+  });
+  return out;
+}
+async function restAufNull(anker){
+  const offen = offeneFelder(anker);
+  offen.forEach(f => { ankerData[anker][_key(f.id,f.seite)] = { val:0 }; });
+  renderUI();
+  showToast('Rest auf 0 gesetzt ✓');
+  await Promise.all(offen.map(f => persistAnkerWert(anker, f.id, false, f.seite)));
 }
 
 function toggleSeitMode(anker, regionId){
@@ -13505,6 +13534,7 @@ setInterval(()=>{
   window.schmerz_openEditRegion = openEditRegion;
   window.schmerz_saveComment = saveComment;
   window.schmerz_setRegion = setRegion;
+  window.schmerz_restAufNull = restAufNull;
   window.schmerz_setSpontanRegion = setSpontanRegion;
   window.schmerz_toggleSeitMode = toggleSeitMode;
   window.schmerz_toggleAufstehen = toggleAufstehen;
