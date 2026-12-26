@@ -5967,7 +5967,7 @@ function editChip(s, stk, info){
       <div style="flex:1;display:flex;align-items:center;gap:5px;cursor:pointer" onclick="window.supp_openEdit('${s.id}')">${escHtml(s.name)} <span class="chip-dose">${ds}</span>${info||''}</div>
       <div style="display:flex;gap:8px;flex-shrink:0">
         <button class="chip-edit-btn" title="Bearbeiten" onclick="window.supp_openEdit('${s.id}')">✎</button>
-        <button class="chip-del-btn" title="Aus diesem Block entfernen" onclick="window.supp_delSupp('${s.id}','${stk}')">✕</button>
+        <button class="chip-del-btn" title="${stk ? 'Aus diesem Block entfernen' : 'Ganz löschen'}" onclick="window.supp_delSupp('${s.id}','${stk}')">${stk ? '✕' : '🗑'}</button>
       </div>
     </div>`;
 }
@@ -5975,7 +5975,7 @@ function editChip(s, stk, info){
 function renderOhneZeit(){
   const list = editMode ? suppList.filter(s => !s.stacks.length) : [];
   if(!list.length) return '';
-  return `<div class="stack-card"><div class="stack-header" style="cursor:default"><span class="stack-label">Ohne feste Tageszeit</span></div>
+  return `<div class="stack-card"><div class="stack-header" style="cursor:default"><span class="stack-label">Nur unter "+ Anderes"</span></div>
     <div class="stack-body"><div class="chip-row">${list.map(s => editChip(s, '', '')).join('')}</div></div></div>`;
 }
 function renderStack(stk){
@@ -6266,15 +6266,18 @@ async function delSupp(sid,stk){
     renderUI();
     return;
   }
+  // Aus einem Block entfernen loescht nie ganz: ohne Tageszeit bleibt es unter "+ Anderes".
+  // Ganz loeschen geht nur dort (stk leer).
   const newStacks = s.stacks.filter(x=>x!==stk);
-  const willDelete = newStacks.length === 0;
-  if(willDelete && !confirm(`"${s.name}" ganz entfernen? Bisherige Einnahmen bleiben gespeichert.`)) return;
+  const willDelete = !stk;
+  if(willDelete && !confirm(`"${s.name}" ganz löschen? Es verschwindet dann auch unter "+ Anderes". Bisherige Einnahmen bleiben gespeichert.`)) return;
   s.stacks = [...newStacks];
   if(willDelete){
     suppList=suppList.filter(x=>x.id!==sid);
-    showToast(`${s.name} entfernt`);
+    showToast(`${s.name} gelöscht`);
   } else {
-    showToast(`${s.name} aus Stack entfernt`);
+    const label = STACKS.find(x=>x.id===stk)?.label || stk;
+    showToast(newStacks.length ? `${s.name} aus ${label} entfernt` : `${s.name} liegt jetzt nur noch unter "+ Anderes"`, newStacks.length ? undefined : 3500);
   }
   renderUI();
   if(!window.sbUser) return;
