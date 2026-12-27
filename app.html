@@ -4131,6 +4131,7 @@ function injectModules() {
       style="margin-bottom:8px;font-size:12px"
       oninput="window.ern_filterBibli(this.value)"
       onkeydown="if(event.key==='Enter'){event.preventDefault();window.ern_searchEnter()}">
+    <div id="ern-sammlung-row" style="display:none;flex-wrap:wrap;gap:6px;margin-bottom:8px"></div>
     <div id="ern-bibliothek-list" class="chip-row"></div>
   </div>
 </div>
@@ -4248,6 +4249,10 @@ function injectModules() {
       <label class="ml">Enthält <span style="color:var(--muted);font-size:9px">(antippen, mehrere möglich)</span></label>
       <div class="dq" id="ern-merkmale-btns"></div>
     </div>
+
+    <label class="ml">Sammlung <span style="color:var(--muted);font-size:9px">(optional, wird zum Filter)</span></label>
+    <input class="mi" id="ern-m-new-sammlung" list="ern-sammlung-optionen" placeholder="z.B. Blueprint" autocomplete="off">
+    <datalist id="ern-sammlung-optionen"></datalist>
 
     <div id="ern-bewertung-section"><label class="ml">Bewertung <span style="color:var(--muted);font-size:9px">(tippen zum Wechseln)</span></label>
     <button class="bw-btn gut" id="ern-bw-btn" onclick="window.ern_cycleBewertung()">✅ Gut für mich</button>
@@ -11040,6 +11045,7 @@ let currentBewertung = 'gut';
 let bewertungUserSet = false;
 let lpTimer = null, lpFired = false;
 let bibliFilter = '';
+let sammlungFilter = null; // aktive Rezeptsammlung oder null
 
 // ── DB HELPERS ────────────────────────────
 
@@ -11049,7 +11055,7 @@ async function loadBibliothek(){
   try {
     const { data: lbm, error: e1 } = await window.sb
       .from('ern_lebensmittel')
-      .select('id, name, typ, bewertung, sortierung, merkmale')
+      .select('id, name, typ, bewertung, sortierung, merkmale, sammlung')
       .eq('user_id', window.sbUser.id)
       .eq('aktiv', true)
       .order('sortierung', { ascending: true });
@@ -11079,6 +11085,7 @@ async function loadBibliothek(){
       type: l.typ,
       bewertung: l.bewertung,
       merkmale: Array.isArray(l.merkmale) ? l.merkmale : [],
+      sammlung: l.sammlung || null,
       zutaten: zutByGericht[l.id] || []
     }));
     bibliothek.sort((a,b)=>a.name.localeCompare(b.name,'de'));
@@ -11736,7 +11743,9 @@ function renderBibliothek(){
   const baseList = (typeof window.ern_getFilteredBibliotheksItems === 'function')
     ? window.ern_getFilteredBibliotheksItems()
     : bibliothek;
-  const mfList = merkmalFilter ? baseList.filter(it => itemMerkmale(it).includes(merkmalFilter)) : baseList;
+  renderSammlungRow();
+  const saList = sammlungFilter ? baseList.filter(it => it.sammlung === sammlungFilter) : baseList;
+  const mfList = merkmalFilter ? saList.filter(it => itemMerkmale(it).includes(merkmalFilter)) : saList;
   const filtered = q ? mfList.filter(it => it.name.toLowerCase().includes(q)) : mfList;
   const noHit = q && filtered.length===0;
   container.innerHTML = filtered.map(item=>{
@@ -11761,6 +11770,31 @@ function renderBibliothek(){
   }).join('')
     + (noHit ? `<span style="font-size:11px;color:var(--muted);padding:4px 2px">Kein Treffer</span>` : '')
     + (!delMode&&!editMode&&!q?`<button class="chip-add" onclick="window.ern_openNewItem()">+</button>`:'');
+}
+
+// ── SAMMLUNGEN (z.B. Blueprint) ───────────
+function sammlungen(){
+  const n = {};
+  bibliothek.forEach(it => { if(it.sammlung) n[it.sammlung] = (n[it.sammlung]||0)+1; });
+  return Object.entries(n).sort((a,b)=>a[0].localeCompare(b[0],'de'));
+}
+function renderSammlungRow(){
+  const row = document.getElementById('ern-sammlung-row');
+  if(!row) return;
+  const list = sammlungen();
+  if(sammlungFilter && !list.some(([n]) => n === sammlungFilter)) sammlungFilter = null;
+  row.style.display = list.length ? 'flex' : 'none';
+  row.innerHTML = list.map(([n,anz],i) =>
+    `<button class="db${sammlungFilter===n?' sel':''}" onclick="window.ern_setSammlung(${i})">📘 ${escHtml(n)} (${anz})${sammlungFilter===n?' ✕':''}</button>`).join('');
+}
+function setSammlung(i){
+  const n = sammlungen()[i]?.[0] || null;
+  sammlungFilter = sammlungFilter === n ? null : n;
+  renderBibliothek();
+}
+function fillSammlung(val){
+  document.getElementById('ern-m-new-sammlung').value = val || '';
+  document.getElementById('ern-sammlung-optionen').innerHTML = sammlungen().map(([n]) => `<option value="${escHtml(n)}">`).join('');
 }
 
 function filterBibli(val){
@@ -11978,6 +12012,7 @@ function openNewItem(){
   document.getElementById('ern-m-new-title').textContent='Lebensmittel anlegen';
   document.getElementById('ern-m-new-name').value='';
   document.getElementById('ern-m-new-type').value='lebensmittel';
+  fillSammlung(sammlungFilter);
   const sec=document.getElementById('ern-zutaten-section');
   if(sec) sec.style.display='none';
   renderMerkmalBtns();
@@ -12007,6 +12042,7 @@ function openEditItem(itemId){
   document.getElementById('ern-m-new-title').textContent='Lebensmittel bearbeiten';
   document.getElementById('ern-m-new-name').value=item.name;
   document.getElementById('ern-m-new-type').value=item.type;
+  fillSammlung(item.sammlung);
   const sec=document.getElementById('ern-zutaten-section');
   if(sec){ sec.style.display=item.type==='gericht'?'block':'none'; }
   if(item.type==='gericht') renderZutatenChips();
@@ -12018,6 +12054,9 @@ function openEditItem(itemId){
 async function saveItem(){
   const name    = document.getElementById('ern-m-new-name').value.trim();
   const type    = document.getElementById('ern-m-new-type').value;
+  // Vorhandene Schreibweise uebernehmen, damit "blueprint" keine zweite Sammlung wird
+  const saRoh   = document.getElementById('ern-m-new-sammlung').value.trim();
+  const sammlung = saRoh ? (sammlungen().find(([n]) => n.toLowerCase() === saRoh.toLowerCase())?.[0] || saRoh) : null;
   const zutaten = type==='gericht'
     ? [...selectedZutaten.entries()].map(([id, m])=>{
         const display = (m.wert != null)
@@ -12038,10 +12077,10 @@ async function saveItem(){
   if(!window.sbUser){
     if(editCtx){
       const item=itemById(editCtx.itemId);
-      if(item){item.name=name;item.type=type;item.zutaten=zutaten;item.bewertung=currentBewertung;item.merkmale=merkmale;}
+      if(item){item.name=name;item.type=type;item.zutaten=zutaten;item.bewertung=currentBewertung;item.merkmale=merkmale;item.sammlung=sammlung;}
       showToast(`${name} gespeichert ✓`);
     } else {
-      bibliothek.push({id:uid(),name,type,zutaten,bewertung:currentBewertung,merkmale});
+      bibliothek.push({id:uid(),name,type,zutaten,bewertung:currentBewertung,merkmale,sammlung});
       showToast(`${name} hinzugefügt`);
     }
     bibliothek.sort((a,b)=>a.name.localeCompare(b.name,'de'));
@@ -12055,12 +12094,12 @@ async function saveItem(){
       itemId = editCtx.itemId;
       const { error } = await window.sb
         .from('ern_lebensmittel')
-        .update({ name, typ: type, bewertung: currentBewertung, merkmale })
+        .update({ name, typ: type, bewertung: currentBewertung, merkmale, sammlung })
         .eq('id', itemId)
         .eq('user_id', window.sbUser.id);
       if(error) throw error;
       const item=itemById(itemId);
-      if(item){item.name=name;item.type=type;item.zutaten=zutaten;item.bewertung=currentBewertung;item.merkmale=merkmale;}
+      if(item){item.name=name;item.type=type;item.zutaten=zutaten;item.bewertung=currentBewertung;item.merkmale=merkmale;item.sammlung=sammlung;}
       // Bei Gericht: Zutaten ersetzen
       if(type==='gericht'){
         await window.sb.from('ern_gericht_zutaten').delete().eq('gericht_id', itemId);
@@ -12084,7 +12123,7 @@ async function saveItem(){
         .from('ern_lebensmittel')
         .insert({
           user_id: window.sbUser.id,
-          name, typ: type, bewertung: currentBewertung, merkmale,
+          name, typ: type, bewertung: currentBewertung, merkmale, sammlung,
           aktiv: true, sortierung: (sortMax||0)+10
         })
         .select().single();
@@ -12102,7 +12141,7 @@ async function saveItem(){
         const { error: e2 } = await window.sb.from('ern_gericht_zutaten').insert(rows);
         if(e2) throw e2;
       }
-      bibliothek.push({id:itemId,name,type,zutaten,bewertung:currentBewertung,merkmale});
+      bibliothek.push({id:itemId,name,type,zutaten,bewertung:currentBewertung,merkmale,sammlung});
       showToast(`${name} hinzugefügt`);
     }
     bibliothek.sort((a,b)=>a.name.localeCompare(b.name,'de'));
@@ -12332,6 +12371,7 @@ window.ern_lpEntryAction=function(el){if(typeof openMoveModal==='function')openM
   window.ern_toggleEditMode = toggleEditMode;
   window.ern_toggleZutatenSection = toggleZutatenSection;
   window.ern_filterBibli = filterBibli;
+  window.ern_setSammlung = setSammlung;
   window.ern_searchEnter = searchEnter;
 
   // ════════════════════════════════════════════════════════════
