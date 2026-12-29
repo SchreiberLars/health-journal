@@ -65,6 +65,7 @@ body{background:var(--bg);color:var(--text);font-family:'JetBrains Mono',monospa
 .section-badge.partial{background:var(--gold);color:#f5f0e8}
 .section-chevron{font-size:10px;color:var(--muted);transition:transform .2s;flex-shrink:0}
 .section-chevron.open{transform:rotate(180deg)}
+.section-badge:empty{display:none}
 .anker-marks{display:inline-grid;grid-template-columns:repeat(4,22px);gap:4px;align-items:center;margin-right:8px}
 .anker-mark[data-anker="morgen"]{grid-column:1}
 .anker-mark[data-anker="mittag"]{grid-column:2}
@@ -1047,7 +1048,6 @@ window.sbUser = null;
     <div class="section-left">
       <span>💊</span>
       <span class="section-label">Medikamente</span>
-      <span class="section-badge" id="badge-med">—</span>
     </div>
     <div class="section-right">
       <span class="section-chevron" id="chev-med">▼</span>
@@ -1064,7 +1064,6 @@ window.sbUser = null;
     <div class="section-left">
       <span>🌿</span>
       <span class="section-label">Supplements</span>
-      <span class="section-badge" id="badge-supp">—</span>
     </div>
     <div class="section-right">
       <span class="anker-marks" id="anker-supp">
@@ -1087,7 +1086,6 @@ window.sbUser = null;
     <div class="section-left">
       <span>🧴</span>
       <span class="section-label">Hautpflege</span>
-      <span class="section-badge" id="badge-haut">—</span>
     </div>
     <div class="section-right">
       <span class="anker-marks" id="anker-haut">
@@ -1108,7 +1106,6 @@ window.sbUser = null;
     <div class="section-left">
       <span>🌡</span>
       <span class="section-label">Befinden</span>
-      <span class="section-badge" id="badge-bef">—</span>
     </div>
     <div class="section-right">
       <span class="anker-marks" id="anker-bef">
@@ -1130,11 +1127,12 @@ window.sbUser = null;
     <div class="section-left">
       <span>⚡</span>
       <span class="section-label">Stress & Nervensystem</span>
-      <span class="section-badge" id="badge-stress">—</span>
+      <span class="section-badge" id="badge-stress"></span>
     </div>
     <div class="section-right">
       <span class="anker-marks" id="anker-stress">
         <span class="anker-mark" data-anker="morgen" title="Morgen">☀</span>
+        <span class="anker-mark" data-anker="mittag" title="Mittag">🍴</span>
         <span class="anker-mark" data-anker="abend" title="Abend">🌙</span>
       </span>
       <span class="section-chevron" id="chev-stress">▼</span>
@@ -1151,9 +1149,13 @@ window.sbUser = null;
     <div class="section-left">
       <span>🤧</span>
       <span class="section-label">Erkältung</span>
-      <span class="section-badge" id="badge-infekt">—</span>
     </div>
     <div class="section-right">
+      <span class="anker-marks" id="anker-infekt" style="display:none">
+        <span class="anker-mark" data-anker="morgen" title="Morgen">☀</span>
+        <span class="anker-mark" data-anker="mittag" title="Mittag">🍴</span>
+        <span class="anker-mark" data-anker="abend" title="Abend">🌙</span>
+      </span>
       <span class="section-chevron" id="chev-infekt">▼</span>
     </div>
   </div>
@@ -1168,7 +1170,7 @@ window.sbUser = null;
     <div class="section-left">
       <span>🔥</span>
       <span class="section-label">Entzündung & Haut</span>
-      <span class="section-badge" id="badge-entz">—</span>
+      <span class="section-badge" id="badge-entz"></span>
     </div>
     <div class="section-right">
       <span class="anker-marks" id="anker-entz">
@@ -1189,7 +1191,6 @@ window.sbUser = null;
     <div class="section-left">
       <span>💧</span>
       <span class="section-label">Getränke</span>
-      <span class="section-badge" id="badge-get">—</span>
     </div>
     <div class="section-right">
       <span class="section-chevron" id="chev-get">▼</span>
@@ -1206,7 +1207,6 @@ window.sbUser = null;
     <div class="section-left">
       <span>🍽</span>
       <span class="section-label">Ernährung</span>
-      <span class="section-badge" id="badge-ern">—</span>
     </div>
     <div class="section-right">
       <span class="anker-marks" id="anker-ern">
@@ -1228,7 +1228,7 @@ window.sbUser = null;
     <div class="section-left">
       <span>💪</span>
       <span class="section-label">Schmerzen</span>
-      <span class="section-badge" id="badge-schmerz">—</span>
+      <span class="section-badge" id="badge-schmerz"></span>
     </div>
     <div class="section-right">
       <span class="anker-marks" id="anker-schmerz">
@@ -1249,7 +1249,6 @@ window.sbUser = null;
     <div class="section-left">
       <span>💩</span>
       <span class="section-label">Verdauung</span>
-      <span class="section-badge" id="badge-stuhl">—</span>
     </div>
     <div class="section-right">
       <span class="section-chevron" id="chev-stuhl">▼</span>
@@ -1266,7 +1265,6 @@ window.sbUser = null;
     <div class="section-left">
       <span>🏃</span>
       <span class="section-label">Aktivität</span>
-      <span class="section-badge" id="badge-akt">—</span>
     </div>
     <div class="section-right">
       <span class="section-chevron" id="chev-akt">▼</span>
@@ -1283,7 +1281,6 @@ window.sbUser = null;
     <div class="section-left">
       <span>🔋</span>
       <span class="section-label">Regeneration</span>
-      <span class="section-badge" id="badge-regen">—</span>
     </div>
     <div class="section-right">
       <span class="section-chevron" id="chev-regen">▼</span>
@@ -1300,7 +1297,6 @@ window.sbUser = null;
     <div class="section-left">
       <span>📊</span>
       <span class="section-label">Messwerte</span>
-      <span class="section-badge" id="badge-messw">—</span>
     </div>
     <div class="section-right">
       <span class="section-chevron" id="chev-messw">▼</span>
@@ -1317,7 +1313,6 @@ window.sbUser = null;
     <div class="section-left">
       <span>👨‍👩‍👦</span>
       <span class="section-label">Familie & Soziales</span>
-      <span class="section-badge" id="badge-fam">—</span>
     </div>
     <div class="section-right">
       <span class="anker-marks" id="anker-fam">
@@ -1621,8 +1616,8 @@ window.sbUser = null;
 
     <label class="ml" style="margin-top:12px">Anker</label>
     <div style="display:flex;gap:6px;margin-top:6px">
-      <button type="button" class="grp-btn sel" data-a="morgen" onclick="window.entz_feSetAnker('morgen')" style="flex:1">🌅 Morgen</button>
-      <button type="button" class="grp-btn" data-a="abend" onclick="window.entz_feSetAnker('abend')" style="flex:1">🌆 Abend</button>
+      <button type="button" class="grp-btn sel" data-a="morgen" onclick="window.entz_feSetAnker('morgen')" style="flex:1">☀️ Morgen</button>
+      <button type="button" class="grp-btn" data-a="abend" onclick="window.entz_feSetAnker('abend')" style="flex:1">🌙 Abend</button>
       <button type="button" class="grp-btn" data-a="beide" onclick="window.entz_feSetAnker('beide')" style="flex:1">Beide</button>
     </div>
 
@@ -1989,6 +1984,12 @@ window.saveTageskommentar = saveTageskommentar;
 window.deleteTageskommentar = deleteTageskommentar;
 window.renderTageskommentar = renderTageskommentar;
 
+// Plakette im Modul-Kopf: hoechster Wert des Tages (leer = noch nichts erfasst)
+function setMaxBadge(modulKey, werte){
+  const el = document.getElementById('badge-'+modulKey);
+  const w = werte.filter(v => typeof v === 'number');
+  if(el) el.textContent = w.length ? 'max ' + Math.max(...w) : '';
+}
 // Anker-Status-Indikator setzen (☀️/🌙 in Section-Header)
 // modulKey: 'bef', 'fam', etc.
 // status: { morgen: bool, abend: bool } - true wenn Eintrag fuer den Anker existiert
@@ -2391,7 +2392,7 @@ async function collectTimelineItems(iso){
     const lebens = await safeQuery(()=> window.sb.from('ern_lebensmittel').select('id,name').in('id', Array.from(lebensIds)));
     (lebens?.data||[]).forEach(x => { lebensLookup[x.id] = x.name; });
   }
-  const MEAL_LABELS = {fruehstueck:'🌅 Frühstück', mittagessen:'☀️ Mittagessen', abendessen:'🌆 Abendessen', snack:'🍎 Snack', spontan:'🍎 Snack'};
+  const MEAL_LABELS = {fruehstueck:'☀️ Frühstück', mittagessen:'🍴 Mittagessen', abendessen:'🌙 Abendessen', snack:'🍎 Snack', spontan:'🍎 Snack'};
   (ernMahls?.data||[]).forEach(m => {
     const itemNames = (m.ern_mahlzeit_items||[])
       .map(i => lebensLookup[i.lebensmittel_id])
@@ -2563,7 +2564,7 @@ async function collectTimelineItems(iso){
     if(r.schlaf_start && r.schlaf_start.slice(0,10) === iso){
       items.push({
         ts: r.schlaf_start, mod:'garmin',
-        title: '🌙 Einschlafen',
+        title: '💤 Einschlafen',
         detail: ''
       });
     }
@@ -2580,7 +2581,7 @@ async function collectTimelineItems(iso){
     if(r.schlaf_start && r.schlaf_start.slice(0,10) === iso){
       items.push({
         ts: r.schlaf_start, mod:'garmin',
-        title: '🌙 Einschlafen',
+        title: '💤 Einschlafen',
         detail: ''
       });
     }
@@ -3872,10 +3873,10 @@ function injectModules() {
     <input class="mi" id="supp-m-new-dose" type="number" min="0" step="any" placeholder="Dosis...">
     <label class="ml">Feste Tageszeit (keine = bei Bedarf über "+ Anderes")</label>
     <div class="stk-sel" id="supp-m-new-stacks">
-      <button class="stk-btn" data-s="morgen" onclick="this.classList.toggle('sel')">🌅 Morgen</button>
-      <button class="stk-btn" data-s="mittag" onclick="this.classList.toggle('sel')">☀️ Mittag</button>
-      <button class="stk-btn" data-s="abend"  onclick="this.classList.toggle('sel')">🌆 Abend</button>
-      <button class="stk-btn" data-s="schlaf" onclick="this.classList.toggle('sel')">🌙 Schlaf</button>
+      <button class="stk-btn" data-s="morgen" onclick="this.classList.toggle('sel')">☀️ Morgen</button>
+      <button class="stk-btn" data-s="mittag" onclick="this.classList.toggle('sel')">🍴 Mittag</button>
+      <button class="stk-btn" data-s="abend"  onclick="this.classList.toggle('sel')">🌙 Abend</button>
+      <button class="stk-btn" data-s="schlaf" onclick="this.classList.toggle('sel')">💤 Schlaf</button>
     </div>
     <div class="mbr">
       <button class="bs" onclick="closeModal('supp-m-new')">Abbrechen</button>
@@ -3906,10 +3907,10 @@ function injectModules() {
 
     <label class="ml">Feste Tageszeit (keine = bei Bedarf über "+ Anderes")</label>
     <div class="stk-sel" id="supp-m-edit-stacks">
-      <button class="stk-btn" data-s="morgen" onclick="this.classList.toggle('sel')">🌅 Morgen</button>
-      <button class="stk-btn" data-s="mittag" onclick="this.classList.toggle('sel')">☀️ Mittag</button>
-      <button class="stk-btn" data-s="abend"  onclick="this.classList.toggle('sel')">🌆 Abend</button>
-      <button class="stk-btn" data-s="schlaf" onclick="this.classList.toggle('sel')">🌙 Schlaf</button>
+      <button class="stk-btn" data-s="morgen" onclick="this.classList.toggle('sel')">☀️ Morgen</button>
+      <button class="stk-btn" data-s="mittag" onclick="this.classList.toggle('sel')">🍴 Mittag</button>
+      <button class="stk-btn" data-s="abend"  onclick="this.classList.toggle('sel')">🌙 Abend</button>
+      <button class="stk-btn" data-s="schlaf" onclick="this.classList.toggle('sel')">💤 Schlaf</button>
     </div>
 
     <label class="ml">Intervall (optional, in Tagen)</label>
@@ -4004,8 +4005,8 @@ function injectModules() {
 
     <label class="ml">Tageszeit</label>
     <div class="stk-sel" id="haut-m-new-stacks">
-      <button class="stk-btn" data-s="morgen" onclick="this.classList.toggle('sel')">🌅 Morgen</button>
-      <button class="stk-btn" data-s="abend"  onclick="this.classList.toggle('sel')">🌆 Abend</button>
+      <button class="stk-btn" data-s="morgen" onclick="this.classList.toggle('sel')">☀️ Morgen</button>
+      <button class="stk-btn" data-s="abend"  onclick="this.classList.toggle('sel')">🌙 Abend</button>
     </div>
 
     <label class="ml">Intervall</label>
@@ -4055,8 +4056,8 @@ function injectModules() {
 
     <label class="ml">Tageszeit</label>
     <div class="stk-sel" id="haut-m-edit-stacks">
-      <button class="stk-btn" data-s="morgen" onclick="this.classList.toggle('sel')">🌅 Morgen</button>
-      <button class="stk-btn" data-s="abend"  onclick="this.classList.toggle('sel')">🌆 Abend</button>
+      <button class="stk-btn" data-s="morgen" onclick="this.classList.toggle('sel')">☀️ Morgen</button>
+      <button class="stk-btn" data-s="abend"  onclick="this.classList.toggle('sel')">🌙 Abend</button>
     </div>
 
     <label class="ml">Intervall</label>
@@ -4096,7 +4097,7 @@ function injectModules() {
   
   <div class="anker-card" id="bef-card-morgen">
     <div class="anker-header" onclick="window.bef_toggleAnker('morgen')">
-      <span class="anker-label">🌅 Morgen</span>
+      <span class="anker-label">☀️ Morgen</span>
       <span style="display:flex;align-items:center;gap:6px">
         <span class="anker-badge" id="bef-badge-morgen">—</span>
         <button class="comment-btn" id="bef-cbtn-morgen"
@@ -4130,7 +4131,7 @@ function injectModules() {
   
   <div class="anker-card" id="bef-card-abend">
     <div class="anker-header" onclick="window.bef_toggleAnker('abend')">
-      <span class="anker-label">🌆 Abend</span>
+      <span class="anker-label">🌙 Abend</span>
       <span style="display:flex;align-items:center;gap:6px">
         <span class="anker-badge" id="bef-badge-abend">—</span>
         <button class="comment-btn" id="bef-cbtn-abend"
@@ -4281,7 +4282,7 @@ function injectModules() {
   
   <div class="anker-card">
     <div class="anker-header" onclick="window.entz_toggleAnker('morgen')">
-      <span class="anker-label">🌅 Morgen</span>
+      <span class="anker-label">☀️ Morgen</span>
           <button onclick="event.stopPropagation();window.entz_copyFromPrevDay('morgen')" style="font-size:9px;padding:2px 7px;border-radius:6px;border:1px solid var(--border);background:none;color:var(--muted);cursor:pointer;font-family:'JetBrains Mono',monospace;margin-left:4px">⬆ Vortag</button>
       <span style="display:flex;align-items:center;gap:6px">
         <span class="anker-badge" id="entz-badge-morgen">—</span>
@@ -4301,7 +4302,7 @@ function injectModules() {
   
   <div class="anker-card">
     <div class="anker-header" onclick="window.entz_toggleAnker('abend')">
-      <span class="anker-label">🌆 Abend</span>
+      <span class="anker-label">🌙 Abend</span>
           <button onclick="event.stopPropagation();window.entz_copyFromMorning()" style="font-size:9px;padding:2px 7px;border-radius:6px;border:1px solid var(--border);background:none;color:var(--muted);cursor:pointer;font-family:'JetBrains Mono',monospace;margin-left:4px">⬆ Morgen</button>
       <span style="display:flex;align-items:center;gap:6px">
         <span class="anker-badge" id="entz-badge-abend">—</span>
@@ -4353,8 +4354,8 @@ function injectModules() {
     <input class="mi" id="entz-m-region-name" placeholder="z.B. Hals, Linke Achsel, Kopfhaut...">
     <label class="ml">Anker-Blöcke</label>
     <div class="grp-sel" id="entz-m-region-grps">
-      <button class="grp-btn" data-g="morgen" onclick="this.classList.toggle('sel')">🌅 Morgen</button>
-      <button class="grp-btn" data-g="abend"  onclick="this.classList.toggle('sel')">🌆 Abend</button>
+      <button class="grp-btn" data-g="morgen" onclick="this.classList.toggle('sel')">☀️ Morgen</button>
+      <button class="grp-btn" data-g="abend"  onclick="this.classList.toggle('sel')">🌙 Abend</button>
     </div>
     <div class="mbr">
       <button class="bs" onclick="closeModal('entz-m-region')">Abbrechen</button>
@@ -4674,7 +4675,7 @@ function injectModules() {
   
   <div class="anker-card">
     <div class="anker-header" onclick="window.schmerz_toggleAnker('morgen')">
-      <span class="anker-label">🌅 Morgen</span>
+      <span class="anker-label">☀️ Morgen</span>
       <span style="display:flex;align-items:center;gap:6px">
         <span class="anker-badge" id="schmerz-badge-morgen">—</span>
         <button class="comment-btn" id="schmerz-cbtn-morgen"
@@ -4693,7 +4694,7 @@ function injectModules() {
   
   <div class="anker-card">
     <div class="anker-header" onclick="window.schmerz_toggleAnker('abend')">
-      <span class="anker-label">🌆 Abend</span>
+      <span class="anker-label">🌙 Abend</span>
       <span style="display:flex;align-items:center;gap:6px">
         <span class="anker-badge" id="schmerz-badge-abend">—</span>
         <button class="comment-btn" id="schmerz-cbtn-abend"
@@ -4731,8 +4732,8 @@ function injectModules() {
     <input class="mi" id="schmerz-m-region-name" placeholder="z.B. Ferse links, Nacken, Bauch...">
     <label class="ml">Anker-Blöcke</label>
     <div style="display:flex;gap:8px;margin-top:6px" id="schmerz-m-region-grps">
-      <button class="grp-btn" data-g="morgen" onclick="this.classList.toggle('sel')">🌅 Morgen</button>
-      <button class="grp-btn" data-g="abend"  onclick="this.classList.toggle('sel')">🌆 Abend</button>
+      <button class="grp-btn" data-g="morgen" onclick="this.classList.toggle('sel')">☀️ Morgen</button>
+      <button class="grp-btn" data-g="abend"  onclick="this.classList.toggle('sel')">🌙 Abend</button>
     </div>
     <label class="ml" style="margin-top:12px;display:flex;align-items:center;gap:8px;cursor:pointer">
       <input type="checkbox" id="schmerz-m-region-seitigkeit" checked style="margin:0">
@@ -5157,7 +5158,7 @@ function injectModules() {
   
   <div class="anker-card">
     <div class="anker-header" onclick="window.fam_toggleAnker('morgen')">
-      <span class="anker-label">🌅 Morgen</span>
+      <span class="anker-label">☀️ Morgen</span>
       <span style="display:flex;align-items:center;gap:6px">
         <span id="fam-badge-morgen" style="font-size:11px"></span>
         <button class="comment-btn" id="fam-cbtn-morgen" onclick="event.stopPropagation();window.fam_toggleFamComment('morgen')">💬</button>
@@ -5179,7 +5180,7 @@ function injectModules() {
   
   <div class="anker-card">
     <div class="anker-header" onclick="window.fam_toggleAnker('abend')">
-      <span class="anker-label">🌆 Abend</span>
+      <span class="anker-label">🌙 Abend</span>
       <span style="display:flex;align-items:center;gap:6px">
         <span id="fam-badge-abend" style="font-size:11px"></span>
         <button class="comment-btn" id="fam-cbtn-abend" onclick="event.stopPropagation();window.fam_toggleFamComment('abend')">💬</button>
@@ -6220,10 +6221,10 @@ const PRESETS = {
 };
 
 const STACKS = [
-  {id:'morgen',label:'🌅 Morgen'},
-  {id:'mittag',label:'☀️ Mittag'},
-  {id:'abend', label:'🌆 Abend'},
-  {id:'schlaf',label:'🌙 Schlaf'},
+  {id:'morgen',label:'☀️ Morgen'},
+  {id:'mittag',label:'🍴 Mittag'},
+  {id:'abend', label:'🌙 Abend'},
+  {id:'schlaf',label:'💤 Schlaf'},
 ];
 
 // ── STATE ─────────────────────────────────
@@ -9425,6 +9426,7 @@ function updateAnkerIndicator(){
     status[a] = hasVals || hasComment;
   });
   setAnkerStatus('entz', status);
+  setMaxBadge('entz', ANKER.flatMap(a => Object.values(ankerData[a]||{})));
 }
 
 function renderBadge(anker){
@@ -10600,7 +10602,7 @@ async function feGenerate(){
     const lines = [];
     lines.push(`Hautfotos für KI-Auswertung`);
     lines.push(`Zeitraum: ${fromDate} bis ${toDate} (${feCtx.days} Tage)`);
-    lines.push(`Anker: ${feCtx.anker === 'beide' ? 'Morgen + Abend' : (feCtx.anker === 'morgen' ? '🌅 Morgen' : '🌆 Abend')}`);
+    lines.push(`Anker: ${feCtx.anker === 'beide' ? 'Morgen + Abend' : (feCtx.anker === 'morgen' ? '☀️ Morgen' : '🌙 Abend')}`);
     lines.push(`Regionen: ${[...feCtx.selectedRegions].join(', ')}`);
     lines.push(``);
 
@@ -10608,7 +10610,7 @@ async function feGenerate(){
       lines.push('(Keine Fotos im gewählten Zeitraum gefunden)');
     } else {
       allItems.forEach(it => {
-        const ankerSym = it.anker === 'morgen' ? '🌅' : (it.anker === 'abend' ? '🌆' : '');
+        const ankerSym = it.anker === 'morgen' ? '☀️' : (it.anker === 'abend' ? '🌙' : '');
         lines.push(`${it.tagesdatum} ${ankerSym} ${it.region} (Wert ${it.wert})`);
         lines.push(it.signed_url || '(URL fehlgeschlagen)');
         lines.push('');
@@ -11396,9 +11398,9 @@ const MENGE_QUICK = ['50g','100g','150g','200g','1 Stk','2 Stk','1 EL','2 EL','1
 //   'fruehstueck' / 'mittagessen' / 'abendessen' = Fixed-Slots
 //   'snack:UUID' = ein Snack (UUID = mahlzeit_id aus DB)
 const FIXED_MEALS = [
-  {id:'fruehstueck', label:'🌅 Frühstück'},
-  {id:'mittagessen', label:'☀️ Mittagessen'},
-  {id:'abendessen',  label:'🌆 Abendessen'},
+  {id:'fruehstueck', label:'☀️ Frühstück'},
+  {id:'mittagessen', label:'🍴 Mittagessen'},
+  {id:'abendessen',  label:'🌙 Abendessen'},
 ];
 
 // Hole alle Mahlzeit-Cards. Nur die 3 Fixed-Slots (Frueh/Mittag/Abend).
@@ -12642,7 +12644,7 @@ let timeEditCtx = null;  // {typ} fuer Fixed-Slot, oder {spontanId, currentTime}
 function openTimeEdit(typ){
   if(!mealTimes[typ]) return;
   timeEditCtx = {typ};
-  const labels = {fruehstueck:'🌅 Frühstück', mittagessen:'☀️ Mittagessen', abendessen:'🌆 Abendessen', snack:'🍎 Snack'};
+  const labels = {fruehstueck:'☀️ Frühstück', mittagessen:'🍴 Mittagessen', abendessen:'🌙 Abendessen', snack:'🍎 Snack'};
   document.getElementById('ern-m-mealtime-title').textContent = labels[typ] + ' — Zeit';
   document.getElementById('ern-m-mealtime-input').value = timeFromTimestamp(mealTimes[typ]);
   openModal('ern-m-mealtime');
@@ -13176,6 +13178,7 @@ function updateAnkerIndicator(){
     status[a] = hasVals || hasComment || hasAllo;
   });
   setAnkerStatus('schmerz', status);
+  setMaxBadge('schmerz', ANKER.flatMap(a => Object.values(ankerData[a]||{}).map(v => v?.val)));
 }
 
 function renderBadge(anker){
@@ -13399,15 +13402,7 @@ function setRegion(anker,regionId,val,seite){
   }
   renderRegions(anker);
   renderBadge(anker);
-  if(typeof setAnkerStatus === 'function'){
-    const status = {};
-    ANKER.forEach(a => {
-      const hv = Object.values(ankerData[a]||{}).some(v => v && v.val != null);
-      const hc = !!(ankerComments[a] && ankerComments[a].trim());
-      status[a] = hv || hc;
-    });
-    setAnkerStatus('schmerz', status);
-  }
+  updateAnkerIndicator();
   persistAnkerWert(anker, regionId, willDelete, seite);
 }
 
@@ -14744,6 +14739,8 @@ function renderUI(){
   const el = document.getElementById('infekt-content');
   if(!el) return;
   const iso = getActiveISO();
+  document.getElementById('anker-infekt').style.display = activeEpisode ? '' : 'none';
+  setAnkerStatus('infekt', Object.fromEntries(ANKER.map(a => [a.key, SYMPTOME.some(sy => (dayValues[sy.key]||{})[a.key] > 0)])));
 
   if(!activeEpisode){
     el.innerHTML = `<div class="form-section">
@@ -18113,23 +18110,22 @@ function renderUI(){
   renderAnker();
   renderAkut();
   updateBadge();
-  // Anker-Indikator: erfasst wenn mindestens eine Metrik > 0 ODER Kommentar gesetzt
+  // Anker-Indikator: erfasst wenn mindestens eine Metrik gesetzt ist (auch 0) ODER ein Kommentar
   if(typeof setAnkerStatus === 'function'){
     const status = {};
-    ['morgen','abend'].forEach(a => {
-      const vals = Object.values(ankerData[a]||{}).filter(v=>typeof v==='number' && v>0);
+    ['morgen','mittag','abend'].forEach(a => {
+      const vals = Object.values(ankerData[a]||{}).filter(v=>typeof v==='number');
       const hasComment = !!(ankerComments[a] && ankerComments[a].trim());
       status[a] = vals.length > 0 || hasComment;
     });
-    // Mittag mappen wir nicht - der Indikator hat nur ☀/🌙
     setAnkerStatus('stress', status);
   }
 }
 
 const ANKER = [
-  {id:'morgen', label:'🌅 Morgen'},
-  {id:'mittag', label:'☀️ Mittag'},
-  {id:'abend',  label:'🌆 Abend'}
+  {id:'morgen', label:'☀️ Morgen'},
+  {id:'mittag', label:'🍴 Mittag'},
+  {id:'abend',  label:'🌙 Abend'}
 ];
 
 function renderAnker(){
@@ -18239,7 +18235,7 @@ function renderMetricRow(ankerId, m){
 }
 
 function ankerBadge(ankerId){
-  const vals = Object.values(ankerData[ankerId]).filter(v=>typeof v==='number' && v>0);
+  const vals = Object.values(ankerData[ankerId]).filter(v=>typeof v==='number');
   if(!vals.length) return '—';
   const max = Math.max(...vals);
   return max.toString();
@@ -18481,13 +18477,13 @@ function renderAkut(){
 function updateBadge(){
   const badge = document.getElementById('badge-stress');
   if(!badge) return;
-  const allVals = ANKER.flatMap(a=>Object.values(ankerData[a.id])).filter(v=>typeof v==='number' && v>0);
-  if(!allVals.length && !akutList.length){ badge.textContent='—'; return; }
+  const allVals = ANKER.flatMap(a=>Object.values(ankerData[a.id])).filter(v=>typeof v==='number');
+  if(!allVals.length && !akutList.length){ badge.textContent=''; return; }
   const max = allVals.length ? Math.max(...allVals) : 0;
   const parts = [];
-  if(max>0) parts.push('max '+max);
+  if(allVals.length) parts.push('max '+max);
   if(akutList.length) parts.push(akutList.length+'×');
-  badge.textContent = parts.join(' · ');
+  badge.textContent = parts.join(', ');
 }
 
 // ── EXPORTS ───────────────────────────────
