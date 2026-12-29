@@ -13,6 +13,7 @@
 :root {
   --bg:#f5f0e8;--surface:#ede8de;--surface2:#e4ddd0;--border:#d4ccbc;
   --text:#2a2420;--muted:#8a7e72;--accent:#8b4a2f;--accent2:#4a7a5a;
+  --tr-beine:#3d5a99;--tr-rest:#bd6a14;
   --accent3:#4a5a7a;--gold:#b8860b;--delete:#c0392b;--warn:#c0761a;--red:#8b2f2f;
   --safe:env(safe-area-inset-bottom,0px);
   --safe-top:env(safe-area-inset-top,0px);
@@ -27,6 +28,7 @@
 @media(prefers-color-scheme:dark){:root{
   --bg:#1a1714;--surface:#242018;--surface2:#2e2a22;--border:#3d3830;
   --text:#f0ebe0;--muted:#9a8e7e;--accent:#c47a52;--accent2:#6aaa82;
+  --tr-beine:#5b82cc;--tr-rest:#c98a3a;
   --accent3:#7a9ab2;--gold:#d4a030;--delete:#e05555;--warn:#e09040;--red:#c04848;
 }}
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
@@ -470,6 +472,16 @@ body.sort-mode .sort-controls{display:inline-flex}
 .metric-value{font-size:11px;color:var(--accent);font-weight:500}
 .add-optional-row{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
 .chip-scale{display:flex;gap:5px}
+
+/* ── TRAININGS-VERLAUF ──────────────────── */
+.tr-karte{background:var(--surface2);border:1px solid var(--border);border-radius:12px;padding:12px;margin-bottom:12px;color:var(--text)}
+.tr-titel{font-size:12px;font-weight:600;margin-bottom:6px}
+.tr-kachel{background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:9px 10px;font-size:10px;color:var(--muted)}
+.tr-kachel b{display:block;font-size:14px;color:var(--text);margin-top:3px}
+.tr-legende{display:flex;gap:14px;font-size:10px;margin-bottom:4px}
+.tr-legende i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px}
+.tr-svg{display:block;width:100%;height:auto}
+.tr-svg text{font-size:9px;fill:var(--muted);font-family:'JetBrains Mono',monospace}
 
 /* ── AKTIVITÄT INTENSITÄT ───────────────── */
 .int-btn{flex:1;padding:6px 4px;border-radius:8px;border:1px solid var(--border);
@@ -1588,7 +1600,7 @@ window.sbUser = null;
       <button class="bs" onclick="closeModal('entz-cs-mgr')">Fertig</button>
     </div>
   </div>
-</div>`
+</div>
 
 
 <!-- Foto-Export-Modal: signed URLs fuer Auswertung in Claude-Session -->
@@ -2672,6 +2684,252 @@ function renderTimelineList(items, iso){
 }
 
 // ═══════════════════════════════════════════
+// TRAININGS-VERLAUF + STRONG-IMPORT
+// ═══════════════════════════════════════════
+// Trainings liegen in akt_eintraege mit quelle='strong' und Kennzahlen in details.
+(function() {
+const st = { wochen:26, region:null, sel:null, data:null, tabelle:false };
+const TAG = 86400000;
+const BEINE = new Set(['Leg Press','Hip Thrust (Machine)','Seated Leg Curl (Machine)','Lying Leg Curl (Machine)','Leg Extension (Machine)',
+  'Squat (Barbell)','Squat (Machine)','Hack Squat','Deadlift (Barbell)','Romanian Deadlift (Barbell)','Bulgarian Split Squat',
+  'Lunge (Dumbbell)','Lunge (Barbell)','Standing Calf Raise (Machine)','Seated Calf Raise (Machine)','Calf Press on Leg Press',
+  'Hip Adductor (Machine)','Hip Abductor (Machine)']);
+
+function plus(iso, n){ const d = new Date(iso+'T12:00:00'); d.setDate(d.getDate()+n); return isoDate(d); }
+function montag(iso){ const d = new Date(iso+'T12:00:00'); return plus(iso, -((d.getDay()+6)%7)); }
+function dm(iso){ const [,m,d] = iso.split('-'); return `${+d}.${+m}.`; }
+function t1(kg){ return (kg/1000).toFixed(1).replace('.', ','); }
+function k1(x){ return x.toFixed(1).replace('.', ','); }
+
+async function alle(bau){
+  const out = [];
+  for(let from=0; ; from+=1000){
+    const { data, error } = await bau().range(from, from+999);
+    if(error) throw error;
+    out.push(...(data||[]));
+    if((data||[]).length < 1000) return out;
+  }
+}
+async function laden(){
+  const u = window.sbUser.id, sb = window.sb;
+  const [tr, sw, sr] = await Promise.all([
+    alle(() => sb.from('akt_eintraege').select('id, erfasst_am, dauer_min, details').eq('user_id', u).eq('quelle', 'strong').order('erfasst_am')),
+    alle(() => sb.from('schmerz_anker_werte').select('tagesdatum, region_id, wert').eq('user_id', u).order('id')),
+    alle(() => sb.from('schmerz_regionen').select('id, name, aktiv').eq('user_id', u).order('sortierung'))
+  ]);
+  const schmerz = {}; // region -> {iso: hoechster Wert des Tages}
+  sw.forEach(w => { if(w.wert == null) return; const r = schmerz[w.region_id] = schmerz[w.region_id] || {}; r[w.tagesdatum] = Math.max(r[w.tagesdatum] ?? 0, w.wert); });
+  st.data = {
+    trainings: tr.filter(t => t.details).map(t => ({ iso:isoDate(new Date(t.erfasst_am)), min:t.dauer_min, ...t.details })),
+    schmerz, regionen: sr.filter(r => r.aktiv && schmerz[r.id])
+  };
+  if(!st.region || !st.data.regionen.some(r => r.id === st.region)) st.region = st.data.regionen[0]?.id || null;
+}
+async function render(neu){
+  const host = document.getElementById('verlauf-content');
+  if(!host) return;
+  if(!window.sb || !window.sbUser){ host.innerHTML = '<div style="padding:30px;text-align:center;color:var(--muted)">Nicht eingeloggt</div>'; return; }
+  if(neu !== false || !st.data){
+    host.innerHTML = `${window.verlauf_tabs('training')}<div style="padding:30px;text-align:center;color:var(--muted)">⏳ Lade Trainings...</div>`;
+    try { await laden(); }
+    catch(e){ host.innerHTML = `${window.verlauf_tabs('training')}<div style="padding:30px;text-align:center;color:var(--delete)">Fehler: ${escHtml(e.message)}</div>`; return; }
+  }
+  if(verlaufState.bereich !== 'training') return; // inzwischen umgeschaltet
+  host.innerHTML = window.verlauf_tabs('training') + html();
+}
+function wochenliste(){
+  const bis = montag(today());
+  const erste = st.data.trainings[0] ? montag(st.data.trainings[0].iso) : bis;
+  let von = st.wochen ? plus(bis, -7*(st.wochen-1)) : erste;
+  const out = [];
+  for(let w = von; w <= bis; w = plus(w, 7)) out.push(w);
+  return out.map(w => {
+    const ende = plus(w, 6), tr = st.data.trainings.filter(t => t.iso >= w && t.iso <= ende);
+    const tage = Object.entries(st.data.schmerz[st.region]||{}).filter(([d]) => d >= w && d <= ende).map(([,v]) => v);
+    const kg = tr.reduce((a,t) => a+(t.volumen_kg||0), 0), beine = tr.reduce((a,t) => a+(t.beine_kg||0), 0);
+    return { w, ende, tr, kg, beine, rest:kg-beine, schmerz: tage.length ? tage.reduce((a,b)=>a+b,0)/tage.length : null, n:tage.length };
+  });
+}
+// Letzte Trainingswoche gegen den Schnitt der vier Trainingswochen davor (nur Beine)
+function sprung(){
+  const m = {};
+  st.data.trainings.forEach(t => { const w = montag(t.iso); m[w] = (m[w]||0) + (t.beine_kg||0); });
+  const ks = Object.keys(m).filter(k => m[k] > 0).sort();
+  if(ks.length < 5) return '';
+  const letzte = ks[ks.length-1], vor = ks.slice(-5, -1).reduce((a,k) => a+m[k], 0)/4;
+  const pct = Math.round((m[letzte]/vor-1)*100);
+  return `<div style="font-size:11px;line-height:1.6;color:var(--text);background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:10px 12px;margin-bottom:12px">
+    ${pct >= 30 ? '⚠ ' : ''}<b>Beine:</b> ${t1(m[letzte])} t in der letzten Trainingswoche (ab ${dm(letzte)}), ${pct >= 0 ? '+' : ''}${pct} % gegenüber dem Schnitt der vier Trainingswochen davor.</div>`;
+}
+function achse(max){ // glatte Obergrenze mit 4 Schritten
+  const s = [1,2,2.5,5,10,20].find(x => x*4 >= max) || Math.ceil(max/4);
+  return { s, max:s*4 };
+}
+const W = 360, L = 26, R = 6;
+function skala(n){ const b = (W-L-R)/n; return { b, x:i => L+b*i+b/2, bw:Math.min(24, Math.max(2, b-2)) }; }
+function xLabels(ws, sk, y){
+  const jede = Math.max(1, Math.ceil(ws.length/6));
+  return ws.map((w,i) => (ws.length-1-i) % jede === 0 ? `<text x="${sk.x(i)}" y="${y}" text-anchor="${i === ws.length-1 ? 'end' : 'middle'}" ${i === ws.length-1 ? `dx="${sk.b/2}"` : ''}>${dm(w.w)}</text>` : '').join('');
+}
+function ziele(ws, sk, h){
+  return ws.map((w,i) => `<rect x="${L+sk.b*i}" y="0" width="${sk.b}" height="${h}" fill="${st.sel === w.w ? 'var(--text)' : 'transparent'}" fill-opacity="${st.sel === w.w ? .07 : 0}" pointer-events="all" style="cursor:pointer" onclick="window.training_sel('${w.w}')"><title>Woche ab ${dm(w.w)}</title></rect>`).join('');
+}
+function balken(ws){
+  const H = 150, top = 8, unten = 18, h = H-top-unten, sk = skala(ws.length);
+  const a = achse(Math.max(4, ...ws.map(w => w.kg/1000))), y = v => top+h-v/a.max*h;
+  const grid = [0,1,2,3,4].map(i => `<line x1="${L}" x2="${W-R}" y1="${y(i*a.s)}" y2="${y(i*a.s)}" stroke="var(--border)"/><text x="${L-4}" y="${y(i*a.s)+3}" text-anchor="end">${String(i*a.s).replace('.', ',')}</text>`).join('');
+  const kappe = (x, oben, hoehe, farbe) => { const r = Math.min(4, sk.bw/2, hoehe); return `<path d="M${x},${oben+hoehe}V${oben+r}q0,${-r} ${r},${-r}h${sk.bw-2*r}q${r},0 ${r},${r}V${oben+hoehe}Z" fill="${farbe}"/>`; };
+  const bars = ws.map((w,i) => {
+    if(!w.kg) return '';
+    const x = sk.x(i)-sk.bw/2, yb = y(w.beine/1000), yt = y(w.kg/1000), beide = w.beine > 0 && w.rest > 0;
+    return (w.beine > 0 ? (beide ? `<rect x="${x}" y="${yb}" width="${sk.bw}" height="${y(0)-yb}" fill="var(--tr-beine)"/>` : kappe(x, yb, y(0)-yb, 'var(--tr-beine)')) : '')
+      + (w.rest > 0 ? kappe(x, yt, Math.max(1, (beide ? yb-2 : y(0))-yt), 'var(--tr-rest)') : '');
+  }).join('');
+  return `<svg viewBox="0 0 ${W} ${H}" class="tr-svg" role="img" aria-label="Bewegtes Gewicht pro Woche in Tonnen">${grid}${bars}${xLabels(ws, sk, H-4)}${ziele(ws, sk, H)}</svg>`;
+}
+function linie(ws){
+  const H = 110, top = 10, unten = 18, h = H-top-unten, sk = skala(ws.length), y = v => top+h-v/5*h;
+  const grid = [0,1,2,3,4,5].map(v => `<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--border)"/><text x="${L-4}" y="${y(v)+3}" text-anchor="end">${v}</text>`).join('');
+  let d = '', offen = false; // Linie bricht bei Wochen ohne Eintrag ab
+  ws.forEach((w,i) => { if(w.schmerz == null){ offen = false; return; } d += `${offen ? 'L' : 'M'}${sk.x(i)},${y(w.schmerz)}`; offen = true; });
+  const dots = ws.map((w,i) => w.schmerz == null ? '' : `<circle cx="${sk.x(i)}" cy="${y(w.schmerz)}" r="4" fill="var(--red)" stroke="var(--surface2)" stroke-width="${sk.b > 9 ? 2 : 1}"/>`).join('');
+  return `<svg viewBox="0 0 ${W} ${H}" class="tr-svg" role="img" aria-label="Schmerz pro Woche">${grid}<path d="${d}" fill="none" stroke="var(--red)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>${dots}${xLabels(ws, sk, H-4)}${ziele(ws, sk, H)}</svg>`;
+}
+function trainingZeile(t){
+  return `<div style="padding:6px 0;border-top:1px solid var(--border);font-size:11px;line-height:1.5"><b>${dm(t.iso)}</b> ${escHtml(t.art)}${t.teil ? ', '+escHtml(t.teil) : ''}<br>
+    <span style="color:var(--muted)">${t1(t.volumen_kg)} t${t.beine_kg ? `, Beine ${t1(t.beine_kg)} t` : ''}, ${t.saetze} Sätze${t.min ? `, ${t.min} min` : ''}${t.rekorde ? `, ${t.rekorde} Bestleistung${t.rekorde > 1 ? 'en' : ''}` : ''}</span></div>`;
+}
+function html(){
+  const imp = `<label class="btn-ghost" style="display:block;text-align:center;padding:11px;margin-top:14px;cursor:pointer">📥 Strong-Datei importieren
+    <input type="file" accept=".csv,text/csv" style="display:none" onchange="window.training_import(this)"></label>
+    <div style="font-size:10px;color:var(--muted);text-align:center;margin-top:6px;line-height:1.5">In Strong unter Einstellungen als CSV exportieren. Vorhandene Trainings werden erkannt.</div>`;
+  const alleT = st.data.trainings;
+  if(!alleT.length) return `<div style="padding:30px 20px;text-align:center;color:var(--muted);font-size:13px">Noch keine Trainings importiert.</div>${imp}`;
+  const ws = wochenliste(), tr = ws.flatMap(w => w.tr), letzt = alleT[alleT.length-1];
+  const seit = Math.round((new Date(today()+'T12:00:00') - new Date(letzt.iso+'T12:00:00'))/TAG);
+  const kachel = (l, v) => `<div class="tr-kachel"><div>${l}</div><b>${v}</b></div>`;
+  const chip = (n, l) => `<button class="db${st.wochen === n ? ' sel' : ''}" onclick="window.training_wochen(${n})">${l}</button>`;
+  const sel = ws.find(w => w.w === st.sel), reg = st.data.regionen.find(r => r.id === st.region);
+  const mitSchmerz = ws.some(w => w.schmerz != null);
+  return `<div style="display:flex;gap:6px;margin-bottom:12px">${chip(12,'12 Wochen')}${chip(26,'6 Monate')}${chip(0,'Alles')}</div>
+    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px">
+      ${kachel('Trainings', tr.length)}${kachel('Pro Woche', k1(tr.length/ws.length))}${kachel('Letztes', seit === 0 ? 'heute' : seit === 1 ? 'gestern' : `vor ${seit} Tagen`)}
+    </div>
+    ${sprung()}
+    <div class="tr-karte">
+      <div class="tr-titel">Bewegtes Gewicht pro Woche (Tonnen)</div>
+      <div class="tr-legende"><span><i style="background:var(--tr-beine)"></i>Beine</span><span><i style="background:var(--tr-rest)"></i>Oberkörper und Rumpf</span></div>
+      ${balken(ws)}
+      ${reg ? `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:12px">
+        <div class="tr-titel" style="margin:0">Schmerz (0-5)</div>
+        <select class="ms" style="width:auto;margin:0;padding:6px 8px;font-size:11px" onchange="window.training_region(this.value)">${st.data.regionen.map(r => `<option value="${r.id}"${r.id === st.region ? ' selected' : ''}>${escHtml(r.name)}</option>`).join('')}</select></div>
+        ${mitSchmerz ? linie(ws) : '<div style="font-size:11px;color:var(--muted);padding:14px 0">Keine Schmerzwerte in diesem Zeitraum.</div>'}` : ''}
+      <div style="font-size:10px;color:var(--muted);line-height:1.5;margin-top:6px">Woche antippen für Details. Schmerz: Mittel der Tageshöchstwerte, Lücken sind Wochen ohne Eintrag.</div>
+    </div>
+    ${sel ? `<div class="tr-karte"><div class="tr-titel">Woche ${dm(sel.w)} bis ${dm(sel.ende)}</div>
+      <div style="font-size:11px;padding-bottom:6px">${sel.tr.length ? `${t1(sel.kg)} t gesamt, Beine ${t1(sel.beine)} t` : 'Kein Training'}${reg ? `<br>${escHtml(reg.name)}: ${sel.schmerz == null ? 'keine Werte' : `${k1(sel.schmerz)} (${sel.n} ${sel.n === 1 ? 'Tag' : 'Tage'})`}` : ''}</div>
+      ${sel.tr.map(trainingZeile).join('')}</div>` : ''}
+    <button class="btn-ghost" style="width:100%;padding:10px" onclick="window.training_tabelle()">${st.tabelle ? 'Liste ausblenden' : `Alle ${tr.length} Trainings als Liste`}</button>
+    ${st.tabelle ? `<div class="tr-karte" style="margin-top:8px">${[...tr].reverse().map(trainingZeile).join('')}</div>` : ''}
+    ${imp}`;
+}
+
+// ── IMPORT ────────────────────────────────
+function csvZeilen(text){
+  text = text.replace(/^\uFEFF/, '');
+  const kopf = text.slice(0, text.indexOf('\n')), sep = kopf.split(';').length > kopf.split(',').length ? ';' : ',';
+  const out = []; let z = [], f = '', q = false;
+  for(let i=0; i<text.length; i++){
+    const c = text[i];
+    if(q){ if(c === '"'){ if(text[i+1] === '"'){ f += '"'; i++; } else q = false; } else f += c; }
+    else if(c === '"') q = true;
+    else if(c === sep){ z.push(f); f = ''; }
+    else if(c === '\n'){ z.push(f.replace(/\r$/, '')); out.push(z); z = []; f = ''; }
+    else f += c;
+  }
+  if(f || z.length){ z.push(f.replace(/\r$/, '')); out.push(z); }
+  return out;
+}
+function dauerMin(s){
+  const h = /(\d+)\s*h/.exec(s||''), m = /(\d+)\s*m/.exec(s||'');
+  const min = (h ? +h[1]*60 : 0) + (m ? +m[1] : 0);
+  if(min > 300) return h && !m ? +h[1] : null; // "49h" ist ein Tippfehler fuer 49 Minuten
+  return min || null;
+}
+function auswerten(text){
+  const z = csvZeilen(text), kopf = (z.shift()||[]).map(x => x.trim().toLowerCase());
+  const sp = (...n) => kopf.findIndex(k => n.includes(k));
+  const c = { d:sp('datum','date'), n:sp('workout-name','workout name'), t:sp('dauer','duration','workout duration'), u:sp('name der übung','exercise name'), g:sp('gewicht','weight','weight (kg)'), r:sp('wiederh.','reps') };
+  if([c.d, c.n, c.u, c.g, c.r].some(i => i < 0)) throw new Error('Das ist keine Strong-Datei (Spalten fehlen)');
+  const map = new Map();
+  z.forEach(r => {
+    if(!/^\d{4}-\d\d-\d\d \d\d:\d\d/.test(r[c.d]||'')) return;
+    if(!map.has(r[c.d])) map.set(r[c.d], { name:r[c.n], min:dauerMin(r[c.t]), s:[] });
+    const w = map.get(r[c.d]), g = parseFloat((r[c.g]||'').replace(',', '.')) || 0;
+    let n = parseFloat((r[c.r]||'').replace(',', '.')) || 0;
+    if(n > 100){ const v = [...w.s].reverse().find(x => x.u === r[c.u]); n = v ? v.n : 0; } // Tippfehler: Wert des Vorsatzes
+    if(n > 0) w.s.push({ u:r[c.u], g, n });
+  });
+  const best = {};
+  return [...map.entries()].sort((a,b) => a[0] < b[0] ? -1 : 1).map(([d, w]) => {
+    const p = w.name.indexOf(':'), art = (p < 0 ? w.name : w.name.slice(0, p)).trim(), teil = p < 0 ? '' : w.name.slice(p+1).trim();
+    const max = {}; let kg = 0, beine = 0, rek = 0;
+    w.s.forEach(x => { const v = x.g*x.n; kg += v; if(BEINE.has(x.u)) beine += v; max[x.u] = Math.max(max[x.u]||0, x.g*(1+x.n/30)); });
+    Object.entries(max).forEach(([u, v]) => { if(best[u] && v > best[u]*1.0001) rek++; best[u] = Math.max(best[u]||0, v); });
+    return { id:d, min:w.min, details:{ art, teil, volumen_kg:Math.round(kg), beine_kg:Math.round(beine), saetze:w.s.length, uebungen:Object.keys(max).length, rekorde:rek } };
+  }).filter(w => w.details.saetze);
+}
+function notiz(d){ return `${d.art}${d.teil ? ', '+d.teil : ''}: ${t1(d.volumen_kg)} t bewegt${d.beine_kg ? `, davon Beine ${t1(d.beine_kg)} t` : ''}, ${d.saetze} Sätze`; }
+async function importieren(input){
+  const file = input.files?.[0];
+  input.value = '';
+  if(!file) return;
+  const u = window.sbUser.id, sb = window.sb;
+  try {
+    const liste = auswerten(await file.text());
+    if(!liste.length) throw new Error('Keine Trainings in der Datei gefunden');
+    const da = new Set((await alle(() => sb.from('akt_eintraege').select('id, quelle_id').eq('user_id', u).eq('quelle', 'strong').order('id'))).map(x => x.quelle_id));
+    const neu = liste.filter(w => !da.has(w.id));
+    if(!neu.length){ showToast(`Alles schon da (${liste.length} Trainings) ✓`, 3500); return; }
+    if(!confirm(`${neu.length} neue${neu.length === 1 ? 's' : ''} Training${neu.length === 1 ? '' : 's'} importieren? ${liste.length-neu.length} sind schon vorhanden.`)) return;
+    const { data:arten, error:e1 } = await sb.from('akt_arten').select('id, name').eq('user_id', u).eq('aktiv', true);
+    if(e1) throw e1;
+    let gym = (arten||[]).find(a => /^(gym|krafttraining)$/i.test(a.name))?.id;
+    if(!gym){
+      const { data, error } = await sb.from('akt_arten').insert({ user_id:u, name:'Gym', emoji:'🏋', aktiv:true, sortierung:30 }).select().single();
+      if(error) throw error;
+      gym = data.id;
+    }
+    // Von Hand eingetragene Gym-Termine am selben Tag ergaenzen statt doppelt anlegen
+    const hand = (await alle(() => sb.from('akt_eintraege').select('id, erfasst_am, quelle').eq('user_id', u).eq('art_id', gym).order('id'))).filter(x => !x.quelle);
+    const rows = [];
+    for(const w of neu){
+      const ts = new Date(w.id.replace(' ', 'T'));
+      const werte = { erfasst_am:ts.toISOString(), dauer_min:w.min, notiz:notiz(w.details), quelle:'strong', quelle_id:w.id, details:w.details };
+      const i = hand.findIndex(x => isoDate(new Date(x.erfasst_am)) === isoDate(ts));
+      if(i >= 0){
+        const { error } = await sb.from('akt_eintraege').update(werte).eq('id', hand.splice(i, 1)[0].id).eq('user_id', u);
+        if(error) throw error;
+      } else rows.push({ user_id:u, art_id:gym, intensitaet: /^kraft(aufbau)|^maximal/i.test(w.details.art) ? 'intensiv' : 'mittel', ...werte });
+    }
+    if(rows.length){ const { error } = await sb.from('akt_eintraege').insert(rows); if(error) throw error; }
+    showToast(`${neu.length} Training${neu.length === 1 ? '' : 's'} importiert ✓`, 3500);
+    window.akt_reload?.();
+    render();
+  } catch(e){ showToast('Import: ' + e.message, 5000); }
+}
+
+// Exports
+  window.training_render = render;
+  window.training_import = importieren;
+  window.training_auswerten = auswerten;
+  window.training_wochen = n => { st.wochen = n; st.sel = null; render(false); };
+  window.training_region = id => { st.region = id; render(false); };
+  window.training_sel = w => { st.sel = st.sel === w ? null : w; render(false); };
+  window.training_tabelle = () => { st.tabelle = !st.tabelle; render(false); };
+})();
+
+// ═══════════════════════════════════════════
 // VERLÄUFE / KOHORTENANALYSE (Erkältungs-Episoden)
 // ═══════════════════════════════════════════
 const VERLAUF_SYMP = [
@@ -2681,11 +2939,21 @@ const VERLAUF_SYMP = [
   {key:'husten',       emoji:'😮‍💨', label:'Husten'},
   {key:'abgeschlagen', emoji:'🥱', label:'Abgeschl.'},
 ];
-let verlaufState = { view:'liste', selectedEpisode:null, cohort:[] };
+let verlaufState = { bereich:'training', view:'liste', selectedEpisode:null, cohort:[] };
+
+// Umschalter oben im Tab
+window.verlauf_tabs = function(aktiv){
+  const b = (id, l) => `<button class="db${aktiv===id?' sel':''}" style="flex:1" onclick="window.verlauf_bereich('${id}')">${l}</button>`;
+  return `<div style="display:flex;gap:6px;margin-bottom:14px">${b('training','🏋 Training')}${b('krank','🤧 Erkältungen')}</div>`;
+};
+window.verlauf_bereich = function(id){ verlaufState.bereich = id; renderVerlauf(); };
 
 async function renderVerlauf(){
-  const host = document.getElementById('verlauf-content');
-  if(!host) return;
+  if(verlaufState.bereich === 'training') return window.training_render();
+  const tabHost = document.getElementById('verlauf-content');
+  if(!tabHost) return;
+  tabHost.innerHTML = window.verlauf_tabs('krank') + '<div id="verlauf-krank"></div>';
+  const host = document.getElementById('verlauf-krank');
   if(!window.sb || !window.sbUser){
     host.innerHTML = `<div style="padding:30px;text-align:center;color:var(--muted)">Nicht eingeloggt</div>`;
     return;
@@ -14706,6 +14974,7 @@ async function loadFromDb(){
         icon: art?.icon || '❓',
         dauer: r.dauer_min,
         saetze: Array.isArray(r.saetze) ? r.saetze : null,
+        notiz: r.notiz || '',
         intensitaet: r.intensitaet || 'mittel',
         time: timeFromTimestamp(r.erfasst_am)
       };
@@ -14824,6 +15093,7 @@ function renderUI(){
         <button class="entry-action del" onclick="window.akt_deleteEntry('${e.id}')" title="Löschen">✕</button>
         </div>
         ${e.saetze?.length?`<div style="font-size:11px;color:var(--text);padding:4px 0 2px 24px">${saetzeText(e.saetze)}</div>`:''}
+        ${e.notiz?`<div style="font-size:11px;color:var(--muted);padding:4px 0 2px 24px">${escHtml(e.notiz)}</div>`:''}
       </div>`).join('');
   }
   // chips
