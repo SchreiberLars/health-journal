@@ -2353,14 +2353,15 @@ async function collectTimelineItems(iso){
   // 5. Aktivitaet
   const akt = await safeQuery(()=> window.sb
     .from('akt_eintraege')
-    .select('id, art_id, dauer_min, intensitaet, notiz, erfasst_am')
+    .select('id, art_id, dauer_min, intensitaet, notiz, saetze, erfasst_am')
     .eq('user_id', window.sbUser.id)
     .gte('erfasst_am', dayStart).lte('erfasst_am', dayEnd));
   (akt?.data||[]).forEach(r => items.push({
     ts: r.erfasst_am, mod:'akt',
     title: lookup.akt[r.art_id] || 'Aktivität',
-    detail: [r.dauer_min ? `${r.dauer_min} min` : null,
-             r.intensitaet ? `Intensität ${r.intensitaet}/5` : null,
+    detail: [Array.isArray(r.saetze) && r.saetze.length ? `${r.saetze.join(' + ')} Wdh.` : null,
+             r.dauer_min ? `${r.dauer_min} min` : null,
+             r.intensitaet ? `Intensität ${r.intensitaet}` : null,
              r.notiz].filter(Boolean).join(' · ')
   }));
 
@@ -3178,7 +3179,7 @@ window.verlauf_toggleCohort = function(id){
       // Erst Verbindung pruefen: ein fehlgeschlagenes Laden wuerde die Tagesansicht leeren
       const { error } = await window.sb.from('get_sorten').select('id').limit(1);
       if(error) return;
-      for(const m of ['phase','get','supp','ern']) if(typeof window[m+'_reload'] === 'function') await window[m+'_reload']();
+      for(const m of ['phase','get','supp','ern','akt']) if(typeof window[m+'_reload'] === 'function') await window[m+'_reload']();
     } catch(e) { console.warn('Refresh:', e.message); }
     finally { laeuft = false; }
   }
@@ -4522,10 +4523,20 @@ function injectModules() {
     <div class="mt" id="akt-m-add-title">Aktivität erfassen</div>
     <div class="mt-sub">Kurz tippen = direkt erfassen · Lang halten = Details</div>
     <label class="ml">Aktivität</label>
-    <select class="ms" id="akt-m-add-type"></select>
+    <select class="ms" id="akt-m-add-type" onchange="window.akt_typeChanged()"></select>
+    <div id="akt-m-add-saetze" style="display:none">
+      <label class="ml">Wiederholungen je Satz</label>
+      <div id="akt-m-add-saetze-list"></div>
+      <div style="display:flex;align-items:center;justify-content:space-between;margin:2px 0 12px">
+        <button class="btn-ghost" onclick="window.akt_addSatz()">+ Satz</button>
+        <span id="akt-m-add-saetze-sum" style="font-size:12px;color:var(--text);font-weight:600"></span>
+      </div>
+    </div>
+    <div id="akt-m-add-dauer-block">
     <label class="ml">Dauer (Minuten) <span style="color:var(--accent)">*</span></label>
     <div class="dauer-row" id="akt-m-add-quick"></div>
     <input class="mi" id="akt-m-add-dauer" type="number" min="1" placeholder="Andere Dauer...">
+    </div>
     <label class="ml">Intensität</label>
     <div class="int-row" id="akt-m-add-int">
       <button class="int-btn" onclick="window.akt_setInt('leicht',this)">🟢 Leicht</button>
@@ -4569,8 +4580,11 @@ function injectModules() {
     <div style="display:flex;align-items:center;gap:8px">
       <div id="akt-selected-icon-preview" style="font-size:24px;line-height:1">🏅</div>
       <input class="mi" id="akt-m-new-icon" placeholder="oder eigenes Emoji..." maxlength="2"
-        oninput="updateIconPreview()" style="flex:1">
+        oninput="window.akt_updateIconPreview()" style="flex:1">
     </div>
+    <label style="display:flex;align-items:center;gap:8px;font-size:12px;color:var(--text);margin:12px 0;cursor:pointer">
+      <input type="checkbox" id="akt-m-new-saetze" style="width:18px;height:18px"> Mit Sätzen und Wiederholungen
+    </label>
     <div class="mbr">
       <button class="bs" onclick="closeModal('akt-m-new')">Abbrechen</button>
       <button class="bp" onclick="window.akt_saveNew()">Speichern</button>
@@ -14644,7 +14658,7 @@ async function loadAktivitaeten(){
   try {
     const { data, error } = await window.sb
       .from('akt_arten')
-      .select('id, name, emoji, standard_dauer_min, sortierung')
+      .select('id, name, emoji, standard_dauer_min, sortierung, mit_saetzen')
       .eq('user_id', window.sbUser.id)
       .eq('aktiv', true)
       .order('sortierung', { ascending: true })
@@ -14654,6 +14668,7 @@ async function loadAktivitaeten(){
       id: a.id,
       name: a.name,
       icon: a.emoji || '🏅',
+      mitSaetzen: !!a.mit_saetzen,
       standardDauer: a.standard_dauer_min || null,
       sortierung: a.sortierung || 0
     }));
@@ -14676,7 +14691,7 @@ async function loadFromDb(){
     const dayEnd   = iso + 'T23:59:59';
     const { data: eRows, error: e1 } = await window.sb
       .from('akt_eintraege')
-      .select('id, art_id, erfasst_am, dauer_min, intensitaet, notiz')
+      .select('id, art_id, erfasst_am, dauer_min, intensitaet, notiz, saetze')
       .eq('user_id', window.sbUser.id)
       .gte('erfasst_am', dayStart)
       .lte('erfasst_am', dayEnd)
@@ -14690,6 +14705,7 @@ async function loadFromDb(){
         name: art?.name || '?',
         icon: art?.icon || '❓',
         dauer: r.dauer_min,
+        saetze: Array.isArray(r.saetze) ? r.saetze : null,
         intensitaet: r.intensitaet || 'mittel',
         time: timeFromTimestamp(r.erfasst_am)
       };
@@ -14807,6 +14823,7 @@ function renderUI(){
           <span style="font-size:9px;color:var(--muted);margin-left:4px">⋯</span>
         <button class="entry-action del" onclick="window.akt_deleteEntry('${e.id}')" title="Löschen">✕</button>
         </div>
+        ${e.saetze?.length?`<div style="font-size:11px;color:var(--text);padding:4px 0 2px 24px">${saetzeText(e.saetze)}</div>`:''}
       </div>`).join('');
   }
   // chips
@@ -14828,6 +14845,44 @@ function renderUI(){
   }).join('')+(!delMode&&!editMode?`<button class="act-chip" onclick="window.akt_openNew()" style="border-style:dashed">+</button>`:'');
 }
 
+// ── SÄTZE ─────────────────────────────────
+let satzWerte = []; // Eingaben im Dialog, '' = noch leer
+function saetzeSumme(l){ return l.reduce((a,b)=>a+b,0); }
+function saetzeText(l){
+  return l.length === 1 ? `${l[0]} Wiederholungen` : `${l.length} Sätze: ${l.join(' + ')} = <b>${saetzeSumme(l)}</b>`;
+}
+function saetzeGueltig(){ return satzWerte.map(v=>parseInt(v)).filter(v=>v>0); }
+function updateSaetzeSumme(){
+  const l = saetzeGueltig();
+  document.getElementById('akt-m-add-saetze-sum').textContent = l.length ? `Gesamt: ${saetzeSumme(l)}` : '';
+}
+function renderSaetze(){
+  document.getElementById('akt-m-add-saetze-list').innerHTML = satzWerte.map((v,i)=>`
+    <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
+      <span style="font-size:11px;color:var(--muted);width:52px;flex-shrink:0">Satz ${i+1}</span>
+      <input class="mi akt-satz" type="number" inputmode="numeric" min="1" value="${v}" placeholder="Anzahl" style="flex:1;margin:0"
+        oninput="window.akt_setSatz(${i},this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();window.akt_addSatz()}">
+      <button class="chip-del-btn" title="Satz entfernen" onclick="window.akt_removeSatz(${i})" ${satzWerte.length===1?'style="visibility:hidden"':''}>✕</button>
+    </div>`).join('');
+  updateSaetzeSumme();
+}
+function setSatz(i,v){ satzWerte[i]=v; updateSaetzeSumme(); }
+function addSatz(){
+  satzWerte.push('');
+  renderSaetze();
+  const f=document.querySelectorAll('#akt-m-add-saetze-list .akt-satz');
+  f[f.length-1].focus();
+}
+function removeSatz(i){ satzWerte.splice(i,1); renderSaetze(); }
+// Aktivitaet mit Saetzen: nur Saetze, keine Dauer. Sonst umgekehrt.
+function typeChanged(){
+  const a=aktivitaeten.find(x=>x.id===document.getElementById('akt-m-add-type').value);
+  const an=!!a?.mitSaetzen;
+  document.getElementById('akt-m-add-saetze').style.display=an?'':'none';
+  document.getElementById('akt-m-add-dauer-block').style.display=an?'none':'';
+  if(an) renderSaetze();
+}
+
 // ── LONG PRESS ON ENTRY ──────────────────
 let entryLpTimer=null, entryLpFired=false;
 
@@ -14842,6 +14897,8 @@ function openEditEntry(eid){
   // set intensity
   currentInt=entry.intensitaet||'mittel';
   document.querySelectorAll('#akt-m-add-int .int-btn').forEach(b=>{b.className='int-btn';if(b.onclick.toString().includes(currentInt))b.className=`int-btn sel-${currentInt}`;});
+  satzWerte=entry.saetze?.length?[...entry.saetze]:[''];
+  typeChanged();
   openModal('akt-m-add');
 }
 
@@ -14859,6 +14916,8 @@ function openAddModal(aid){
   document.getElementById('akt-m-add-type').innerHTML=aktivitaeten.map(x=>`<option value="${x.id}"${x.id===aid?' selected':''}>${x.icon} ${x.name}</option>`).join('');
   document.getElementById('akt-m-add-quick').innerHTML=DAUER_QUICK.map(v=>`<button class="db${a.standardDauer===v?' sel':''}" onclick="window.akt_pickDauer(${v},this)">${v} min</button>`).join('');
   setInt('mittel',document.querySelectorAll('#akt-m-add-int .int-btn')[1]);
+  satzWerte=[''];
+  typeChanged();
   openModal('akt-m-add');
 }
 function pickDauer(v,btn){
@@ -14869,19 +14928,22 @@ function pickDauer(v,btn){
 async function confirmAdd(){
   const aid=document.getElementById('akt-m-add-type').value;
   const a=aktivitaeten.find(x=>x.id===aid);if(!a)return;
-  const dauer=parseInt(document.getElementById('akt-m-add-dauer').value)||null;
-  if(!dauer){showToast('Bitte Dauer eingeben');document.getElementById('akt-m-add-dauer').focus();return;}
+  const dauer=a.mitSaetzen?null:(parseInt(document.getElementById('akt-m-add-dauer').value)||null);
+  const saetze=a.mitSaetzen?saetzeGueltig():null;
+  if(a.mitSaetzen&&!saetze.length){showToast('Bitte Wiederholungen eingeben');document.querySelector('#akt-m-add-saetze-list .akt-satz')?.focus();return;}
+  if(!a.mitSaetzen&&!dauer){showToast('Bitte Dauer eingeben');document.getElementById('akt-m-add-dauer').focus();return;}
+  const kurz=saetze?`${saetzeSumme(saetze)} Wiederholungen`:`${dauer} min`;
   const time=document.getElementById('akt-m-add-time').value||nowTime();
   if(!window.sbUser){
     if(addCtx?.editId){
       const idx=entries.findIndex(x=>x.id===addCtx.editId);
-      if(idx!==-1){entries[idx]={...entries[idx],aid:a.id,name:a.name,icon:a.icon,dauer,intensitaet:currentInt,time};}
+      if(idx!==-1){entries[idx]={...entries[idx],aid:a.id,name:a.name,icon:a.icon,dauer,saetze,intensitaet:currentInt,time};}
       closeModal('akt-m-add');addCtx=null;renderUI();
       showToast(`${a.icon} ${a.name} aktualisiert ✓`);
     } else {
-      entries.push({id:uid(),aid,name:a.name,icon:a.icon,dauer,intensitaet:currentInt,time});
+      entries.push({id:uid(),aid,name:a.name,icon:a.icon,dauer,saetze,intensitaet:currentInt,time});
       closeModal('akt-m-add');addCtx=null;renderUI();
-      showToast(`${a.icon} ${a.name} · ${dauer} min ✓`);
+      showToast(`${a.icon} ${a.name}: ${kurz} ✓`);
     }
     return;
   }
@@ -14891,12 +14953,12 @@ async function confirmAdd(){
     if(addCtx?.editId){
       const { error } = await window.sb
         .from('akt_eintraege')
-        .update({ art_id: a.id, erfasst_am: ts, dauer_min: dauer, intensitaet: currentInt })
+        .update({ art_id: a.id, erfasst_am: ts, dauer_min: dauer, saetze, intensitaet: currentInt })
         .eq('id', addCtx.editId)
         .eq('user_id', window.sbUser.id);
       if(error) throw error;
       const idx=entries.findIndex(x=>x.id===addCtx.editId);
-      if(idx!==-1){entries[idx]={...entries[idx],aid:a.id,name:a.name,icon:a.icon,dauer,intensitaet:currentInt,time};}
+      if(idx!==-1){entries[idx]={...entries[idx],aid:a.id,name:a.name,icon:a.icon,dauer,saetze,intensitaet:currentInt,time};}
       closeModal('akt-m-add');addCtx=null;renderUI();
       showToast(`${a.icon} ${a.name} aktualisiert ✓`);
     } else {
@@ -14907,14 +14969,15 @@ async function confirmAdd(){
           art_id: a.id,
           erfasst_am: ts,
           dauer_min: dauer,
+          saetze,
           intensitaet: currentInt
         })
         .select()
         .single();
       if(error) throw error;
-      entries.push({id:data.id,aid:a.id,name:a.name,icon:a.icon,dauer,intensitaet:currentInt,time});
+      entries.push({id:data.id,aid:a.id,name:a.name,icon:a.icon,dauer,saetze,intensitaet:currentInt,time});
       closeModal('akt-m-add');addCtx=null;renderUI();
-      showToast(`${a.icon} ${a.name} · ${dauer} min ✓`);
+      showToast(`${a.icon} ${a.name}: ${kurz} ✓`);
     }
   } catch(err) {
     showToast('Fehler: ' + err.message);
@@ -14955,6 +15018,7 @@ function openEdit(id){
   editCtx={id};
   const a=aktivitaeten.find(x=>x.id===id);if(!a)return;
   document.getElementById('akt-m-new-title').textContent='Aktivität bearbeiten';
+  document.getElementById('akt-m-new-saetze').checked=!!a.mitSaetzen;
   document.getElementById('akt-m-new-name').value=a.name;
   document.getElementById('akt-m-new-icon').value='';
   document.getElementById('akt-selected-icon-preview').textContent=a.icon;
@@ -14995,6 +15059,7 @@ async function deleteAkt(id){
 function openNew(){
   editCtx=null;
   document.getElementById('akt-m-new-title').textContent='Aktivität anlegen';
+  document.getElementById('akt-m-new-saetze').checked=false;
   document.getElementById('akt-m-new-name').value='';
   document.getElementById('akt-m-new-icon').value='';
   document.getElementById('akt-selected-icon-preview').textContent='🏅';
@@ -15005,14 +15070,15 @@ function openNew(){
 async function saveNew(){
   const name=document.getElementById('akt-m-new-name').value.trim();
   const icon=document.getElementById('akt-selected-icon-preview')?.textContent||document.getElementById('akt-m-new-icon').value.trim()||'🏅';
+  const mitSaetzen=document.getElementById('akt-m-new-saetze').checked;
   if(!name){showToast('Name fehlt');return;}
   if(!window.sbUser){
     if(editCtx?.id){
       const a=aktivitaeten.find(x=>x.id===editCtx.id);
-      if(a){a.name=name;a.icon=icon;}
+      if(a){a.name=name;a.icon=icon;a.mitSaetzen=mitSaetzen;}
       showToast(`${icon} ${name} gespeichert ✓`);
     } else {
-      aktivitaeten.push({id:uid(),name,icon});
+      aktivitaeten.push({id:uid(),name,icon,mitSaetzen});
       aktivitaeten.sort((a,b)=>a.name.localeCompare(b.name,'de'));
       showToast(`${icon} ${name} hinzugefügt`);
     }
@@ -15024,12 +15090,12 @@ async function saveNew(){
     if(editCtx?.id){
       const { error } = await window.sb
         .from('akt_arten')
-        .update({ name, emoji: icon })
+        .update({ name, emoji: icon, mit_saetzen: mitSaetzen })
         .eq('id', editCtx.id)
         .eq('user_id', window.sbUser.id);
       if(error) throw error;
       const a=aktivitaeten.find(x=>x.id===editCtx.id);
-      if(a){a.name=name;a.icon=icon;}
+      if(a){a.name=name;a.icon=icon;a.mitSaetzen=mitSaetzen;}
       // Update entries (icon/name in local cache)
       entries.forEach(e => { if(e.aid===editCtx.id){ e.name=name; e.icon=icon; } });
       showToast(`${icon} ${name} gespeichert ✓`);
@@ -15041,13 +15107,14 @@ async function saveNew(){
           user_id: window.sbUser.id,
           name,
           emoji: icon,
+          mit_saetzen: mitSaetzen,
           aktiv: true,
           sortierung: sortMax + 10
         })
         .select()
         .single();
       if(error) throw error;
-      aktivitaeten.push({id:data.id,name:data.name,icon:data.emoji||'🏅',sortierung:data.sortierung});
+      aktivitaeten.push({id:data.id,name:data.name,icon:data.emoji||'🏅',mitSaetzen:!!data.mit_saetzen,sortierung:data.sortierung});
       aktivitaeten.sort((a,b)=>a.name.localeCompare(b.name,'de'));
       showToast(`${icon} ${name} hinzugefügt`);
     }
@@ -15061,6 +15128,11 @@ async function saveNew(){
 // Exports
 window.akt_lpAction=function(card){if(typeof openEditEntry==='function')openEditEntry(card.dataset.eid);};
   window.akt_deleteAkt = deleteAkt;
+  window.akt_addSatz = addSatz;
+  window.akt_setSatz = setSatz;
+  window.akt_removeSatz = removeSatz;
+  window.akt_typeChanged = typeChanged;
+  window.akt_reload = () => { aktivitaetenLoaded = false; return loadFromDb(); };
   window.akt_deleteEntry = deleteEntry;
   window.akt_openEdit = openEdit;
   window.akt_openNew = openNew;
