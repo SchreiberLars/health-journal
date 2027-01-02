@@ -4300,7 +4300,7 @@ function injectModules() {
   </div>
 
   
-  <div class="anker-card">
+  <div class="anker-card" id="entz-card-abend">
     <div class="anker-header" onclick="window.entz_toggleAnker('abend')">
       <span class="anker-label">🌙 Abend</span>
           <button onclick="event.stopPropagation();window.entz_copyFromMorning()" style="font-size:9px;padding:2px 7px;border-radius:6px;border:1px solid var(--border);background:none;color:var(--muted);cursor:pointer;font-family:'JetBrains Mono',monospace;margin-left:4px">⬆ Morgen</button>
@@ -7545,6 +7545,7 @@ async function addNewRegion(){
       .insert({
         user_id: window.sbUser.id,
         name: name,
+        groups: ['morgen'],
         sortierung: newSort
       })
       .select()
@@ -9392,6 +9393,7 @@ function render(){
 }
 
 function renderUI(){
+  applyAbendSichtbarkeit();
   // Anker-Indikator zuerst und unabhaengig
   updateAnkerIndicator();
   try {
@@ -9415,6 +9417,17 @@ function renderUI(){
   } catch(err){
     console.error('Entz renderUI error:', err);
   }
+}
+
+// Abend-Block und Mond nur zeigen, wenn mindestens eine Region abends erfasst wird
+// (einstellbar je Region unter "Regionen"). Alte Abendwerte bleiben gespeichert.
+function abendAktiv(){ return regions.some(r => r.groups.includes('abend')); }
+function applyAbendSichtbarkeit(){
+  const an = !regions.length || abendAktiv();
+  const card = document.getElementById('entz-card-abend');
+  const mond = document.querySelector('#anker-entz [data-anker="abend"]');
+  if(card) card.style.display = an ? '' : 'none';
+  if(mond) mond.style.display = an ? '' : 'none';
 }
 
 function updateAnkerIndicator(){
@@ -9730,7 +9743,7 @@ function openNewRegion(){
   editRegionCtx=null;
   document.getElementById('entz-m-region-title').textContent='Region anlegen';
   document.getElementById('entz-m-region-name').value='';
-  document.querySelectorAll('#entz-m-region-grps .grp-btn').forEach(b=>b.classList.add('sel'));
+  document.querySelectorAll('#entz-m-region-grps .grp-btn').forEach(b=>b.classList.toggle('sel', b.dataset.g==='morgen' || abendAktiv()));
   openModal('entz-m-region');
   setTimeout(()=>document.getElementById('entz-m-region-name').focus(),100);
 }
