@@ -538,6 +538,16 @@ body.sort-mode .sort-controls{display:inline-flex}
   color:var(--muted);cursor:pointer}
 .note-filter-btn.sel{background:var(--accent);border-color:var(--accent);color:#f5f0e8}
 
+/* ── ANDERER TAG ALS HEUTE ──────────────── */
+.date-header.nicht-heute{border-bottom:3px solid var(--warn)}
+.date-header.nicht-heute .badge-past{background:var(--warn);color:#fff}
+#tag-hinweis{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(125px + var(--safe));z-index:998;
+  background:var(--warn);color:#fff;border-radius:12px;padding:9px 10px 9px 14px;font-size:12px;font-weight:600;
+  display:none;align-items:center;gap:10px;white-space:nowrap;box-shadow:0 4px 14px rgba(0,0,0,.25)}
+#tag-hinweis.show{display:flex}
+#tag-hinweis button{background:rgba(255,255,255,.25);border:none;color:#fff;border-radius:8px;padding:6px 10px;
+  font:inherit;font-size:11px;cursor:pointer}
+
 /* ── TOAST ──────────────────────────────── */
 .toast{position:fixed;bottom:calc(80px + var(--safe));left:50%;
   transform:translateX(-50%) translateY(20px);background:var(--text);color:var(--bg);
@@ -954,6 +964,9 @@ window.sbUser = null;
     } catch(e){
       networkError = e;
     }
+
+    // Eintrag landet nicht auf heute: sichtbar machen, auf welchem Tag
+    if(isSbWrite && res && res.ok && init.method === 'POST' && typeof window.tagHinweis === 'function') window.tagHinweis(init.body);
 
     // Bei Netzwerk-Fehler oder Server-Fehler (5xx): in Pending-Queue
     if(isSbWrite && (networkError || (res && res.status >= 500))){
@@ -1496,6 +1509,7 @@ window.sbUser = null;
 </div>
 
 <div class="toast" id="toast"></div>
+<div id="tag-hinweis" role="status"><span id="tag-hinweis-text"></span><button type="button" onclick="document.getElementById('tag-hinweis').classList.remove('show');goToToday()">Zu heute</button></div>
 
 <!-- ── ENTZ: Foto-Modal ── -->
 <div class="modal-overlay" id="entz-m-foto">
@@ -1816,6 +1830,7 @@ function renderDateHeader(){
     subEl.style.color = 'var(--accent)';
     subEl.style.fontWeight = '600';
   }
+  document.getElementById('date-header').classList.toggle('nicht-heute', diff!==0);
   const badge=document.getElementById('date-badge');
   if(diff===0) badge.innerHTML='<span class="badge-today">Heute</span>';
   else if(diff>0) badge.innerHTML='<span class="badge-future">🗓 Geplant</span>';
@@ -1839,6 +1854,41 @@ function goToToday(){
   renderDateHeader();
   rerenderAllModulesForDate();
 }
+
+// Hinweis nach dem Speichern, wenn der Eintrag nicht auf heute liegt.
+// Liest den Tag aus den gespeicherten Daten selbst, nicht aus der Anzeige.
+let tagHinweisTimer;
+window.tagHinweis = function(body){
+  try {
+    const roh = JSON.parse(body);
+    const tage = new Set((Array.isArray(roh) ? roh : [roh]).map(z =>
+      z.tagesdatum || (z.erfasst_am ? isoDate(new Date(z.erfasst_am)) : null)).filter(Boolean));
+    if(tage.size !== 1) return;  // kein Tagesbezug oder Import ueber mehrere Tage
+    const iso = [...tage][0];
+    if(iso === today()) return;
+    const d = new Date(iso + 'T00:00:00');
+    const el = document.getElementById('tag-hinweis');
+    document.getElementById('tag-hinweis-text').textContent =
+      `⚠ Gespeichert für ${['So','Mo','Di','Mi','Do','Fr','Sa'][d.getDay()]}, ${d.getDate()}.${d.getMonth()+1}.`;
+    el.classList.add('show');
+    clearTimeout(tagHinweisTimer);
+    tagHinweisTimer = setTimeout(() => el.classList.remove('show'), 5000);
+  } catch(e) { /* kein JSON: nichts zu pruefen */ }
+};
+
+// Tageswechsel: blieb die App ueber Nacht offen, stand oben weiter "Heute" mit dem
+// alten Datum und Eintraege landeten auf gestern. Deshalb auf den neuen Tag springen.
+let bekanntesHeute = today();
+function pruefeTageswechsel(){
+  if(today() === bekanntesHeute) return;
+  // Nicht mitten in einer Eingabe springen, naechster Versuch folgt
+  if(document.querySelector('.modal-overlay.open') || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName||'')){ renderDateHeader(); return; }
+  bekanntesHeute = today();
+  goToToday();
+}
+window.pruefeTageswechsel = pruefeTageswechsel;
+setInterval(pruefeTageswechsel, 20000);
+document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'visible') pruefeTageswechsel(); });
 
 function shiftDay(n){
   activeDate=new Date(activeDate);
